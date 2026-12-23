@@ -122,4 +122,116 @@ object ObdAlpinePidCatalog {
         ext("8031", "228031", "745", ObdAlpineDecoders::tirePressureBar) { s, v -> s.copy(tirePressureRRBar = v) },
         ext("8032", "228032", "745", ObdAlpineDecoders::tireTempC) { s, v -> s.copy(tireTempRRC = v) }
     )
+
+    // ---------------------------------------------------------------------
+    // Métadonnées de priorisation (tier + clé métrique) — nouvelle couche
+    // utilisée par ObdPriorityPoller. Les queries existantes restent intactes.
+    // ---------------------------------------------------------------------
+
+    private data class QueryMeta(val tier: ObdPollTier, val metricKey: String? = null)
+
+    /** Header CAN effectif — « ALL » et null sont ramenés au header moteur 7E0. */
+    fun effectiveHeader(query: ObdPidQuery): String {
+        val h = query.header?.uppercase().orEmpty()
+        return if (h.isBlank() || h == "ALL") DEFAULT_HEADER else h
+    }
+
+    private val metaByKey: Map<String, QueryMeta> = mapOf(
+        // Capteurs dynamiques — chaque cycle
+        "221102|SPEED" to QueryMeta(ObdPollTier.FAST, "speed"),
+        "221201|RPM" to QueryMeta(ObdPollTier.FAST, "rpm"),
+        "221117|THROTTLE" to QueryMeta(ObdPollTier.FAST, "throttle"),
+        "221117|ENGINE_LOAD" to QueryMeta(ObdPollTier.FAST, "engine_load"),
+        "010B|INTAKE_MAP" to QueryMeta(ObdPollTier.FAST, "intake_pressure"),
+        "222C04|EXTENDED" to QueryMeta(ObdPollTier.FAST, "gear"),
+        "0149|EXTENDED" to QueryMeta(ObdPollTier.FAST, "pedal"),
+        "220100|EXTENDED" to QueryMeta(ObdPollTier.FAST, "steering"),
+        "22223E|EXTENDED" to QueryMeta(ObdPollTier.FAST, "brake_pressure"),
+        "222004|EXTENDED" to QueryMeta(ObdPollTier.FAST, "torque"),
+
+        // Températures / pressions / énergie — tous les 3 cycles
+        "221101|COOLANT" to QueryMeta(ObdPollTier.MEDIUM, "water_temp"),
+        "22111F|OIL_TEMP" to QueryMeta(ObdPollTier.MEDIUM, "oil_temp"),
+        "2220A1|EXTENDED" to QueryMeta(ObdPollTier.MEDIUM, "gearbox_oil_temp"),
+        "221278|EXTENDED" to QueryMeta(ObdPollTier.MEDIUM, "oil_pressure"),
+        "221106|EXTENDED" to QueryMeta(ObdPollTier.MEDIUM, "intake_temp"),
+        "222009|BAROMETRIC" to QueryMeta(ObdPollTier.MEDIUM, "baro"),
+        "010B|EXTENDED" to QueryMeta(ObdPollTier.MEDIUM, "intake_pressure"),
+        "221103|EXTENDED" to QueryMeta(ObdPollTier.MEDIUM, "batt_volt"),
+        "226082|EXTENDED" to QueryMeta(ObdPollTier.MEDIUM, "batt_current"),
+        "222958|EXTENDED" to QueryMeta(ObdPollTier.MEDIUM, "batt_soc"),
+        "224039|EXTENDED" to QueryMeta(ObdPollTier.MEDIUM, "batt_temp"),
+        "221114|EXTENDED" to QueryMeta(ObdPollTier.MEDIUM, "fuel_level"),
+        "2220DE|EXTENDED" to QueryMeta(ObdPollTier.MEDIUM, "ext_temp"),
+        "222C03|EXTENDED" to QueryMeta(ObdPollTier.MEDIUM, "gear_pre"),
+        "222009|EXTENDED" to QueryMeta(ObdPollTier.MEDIUM, "atmo_pressure"),
+
+        // Capteurs coûteux : 12 PIDs sur le header 745 + cata/EGT — tous les 10 cycles
+        "228009|EXTENDED" to QueryMeta(ObdPollTier.SLOW, "tpms_fl"),
+        "228010|EXTENDED" to QueryMeta(ObdPollTier.SLOW, "tire_press_fl"),
+        "228011|EXTENDED" to QueryMeta(ObdPollTier.SLOW, "tire_temp_fl"),
+        "228016|EXTENDED" to QueryMeta(ObdPollTier.SLOW, "tpms_fr"),
+        "228017|EXTENDED" to QueryMeta(ObdPollTier.SLOW, "tire_press_fr"),
+        "228018|EXTENDED" to QueryMeta(ObdPollTier.SLOW, "tire_temp_fr"),
+        "228023|EXTENDED" to QueryMeta(ObdPollTier.SLOW, "tpms_rl"),
+        "228024|EXTENDED" to QueryMeta(ObdPollTier.SLOW, "tire_press_rl"),
+        "228025|EXTENDED" to QueryMeta(ObdPollTier.SLOW, "tire_temp_rl"),
+        "228030|EXTENDED" to QueryMeta(ObdPollTier.SLOW, "tpms_rr"),
+        "228031|EXTENDED" to QueryMeta(ObdPollTier.SLOW, "tire_press_rr"),
+        "228032|EXTENDED" to QueryMeta(ObdPollTier.SLOW, "tire_temp_rr"),
+        "013C|EXTENDED" to QueryMeta(ObdPollTier.SLOW, "cat_temp"),
+        "2230B2|EXTENDED" to QueryMeta(ObdPollTier.SLOW, "egt"),
+        "0114|O2_VOLTAGE" to QueryMeta(ObdPollTier.SLOW, "o2")
+    )
+
+    /** Toutes les queries du catalogue, annotées avec leur tier et leur clé métrique. */
+    fun prioritizedQueries(): List<ObdPidQuery> = telemetryQueries().map { q ->
+        val meta = metaByKey[q.stableKey()] ?: QueryMeta(ObdPollTier.MEDIUM, null)
+        q.copy(tier = meta.tier, metricKey = meta.metricKey)
+    }
+
+    /**
+     * Sélection des requêtes à exécuter.
+     *
+     * @param activeMetrics union des widgets affichés et des métriques du profil de logging
+     *                      (clés `WidgetType.id` : "speed", "water_temp", "tire_press_fl"…).
+     * @param tiers         tiers dus pour ce cycle (voir [ObdPollTier.isDue]).
+     * @param header        filtre optionnel sur le header CAN (utile pour debugger/bencher).
+     * @param includeCore   conserve les requêtes sans clé métrique (capteurs « cœur »).
+     */
+    fun queriesFor(
+        activeMetrics: Set<String> = emptySet(),
+        tiers: Set<ObdPollTier> = ObdPollTier.RECURRING.toSet(),
+        header: String? = null,
+        includeCore: Boolean = true
+    ): List<ObdPidQuery> = prioritizedQueries().filter { q ->
+        val key = q.metricKey
+        val metricOk = (includeCore && key == null) || (key != null && key in activeMetrics)
+        metricOk && q.tier in tiers && (header == null || effectiveHeader(q) == header.uppercase())
+    }
+
+    /** Identification une seule fois en début de session (avant tout polling). */
+    fun startupQueries(): List<ObdPidQuery> = listOf(
+        ObdPidQuery("51", ObdTelemetryField.EXTENDED, tier = ObdPollTier.ONCE, metricKey = "fuel_type"),
+        ObdPidQuery("00", ObdTelemetryField.EXTENDED, tier = ObdPollTier.ONCE, metricKey = "supported_00"),
+        ObdPidQuery("20", ObdTelemetryField.EXTENDED, tier = ObdPollTier.ONCE, metricKey = "supported_20"),
+        ObdPidQuery("02", ObdTelemetryField.EXTENDED, "0902", tier = ObdPollTier.ONCE, metricKey = "vin")
+    )
+
+    fun allMetricKeys(): Set<String> =
+        prioritizedQueries().mapNotNull { it.metricKey }.toSet()
+
+    fun usedHeaders(): Set<String> =
+        prioritizedQueries().map { effectiveHeader(it) }.toSet()
 }
+
+/**
+ * Clé stable d'une requête : « <modePid>|<field> ».
+ * Le champ [ObdTelemetryField] est nécessaire car `221117` sert à la fois
+ * le papillon et la charge moteur, et `222009` la pression atmo et baro.
+ */
+fun ObdPidQuery.stableKey(): String =
+    "${modeAndPid ?: "01${pidHex.uppercase()}"}|${field.name}"
+
+/** Alias explicite utilisé par le moteur de polling pour les clés de statut. */
+fun ObdPidQuery.statusKey(): String = stableKey()

@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>G-Track — Mockups UI v2</title>
+<style>
+  :root{
+    --bg:#070a0e; --panel:#0e1319; --line:#202a35;
+    --txt:#e8eef5; --muted:#7d8da0; --red:#ff4136; --amber:#ffb020;
+    --green:#31d0aa; --cyan:#3dd6f5; --violet:#a98bff; --white:#f4f8ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:1280px;margin:0 auto;padding:28px 20px 80px}
+  h1{font-size:22px;letter-spacing:.14em;margin:0 0 4px;font-weight:800}
+  h1 span{color:var(--red)}
+  .sub{color:var(--muted);margin:0 0 34px;font-size:13px}
+  section{margin:0 0 46px}
+  .sec-title{display:flex;align-items:center;gap:10px;margin:0 0 12px;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+  .sec-title b{color:var(--txt)}
+  .tag{border:1px solid var(--line);padding:2px 8px;border-radius:20px;font-size:10px;color:var(--muted)}
+  .hu,.chrono{background:linear-gradient(160deg,#0d1117,#070a0e);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 24px 60px #0009}
+  .bar{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:0 4px 12px;margin-bottom:14px}
+  .brand{font-weight:800;letter-spacing:.18em;font-size:12px}
+  .brand i{color:var(--red);font-style:normal}
+  .page{color:var(--muted);font-size:11px;letter-spacing:.12em}
+  .icons{display:flex;gap:8px}
+  .ico{width:24px;height:24px;border:1px solid var(--line);border-radius:6px;display:grid;place-items:center;color:var(--muted);font-size:11px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-height:176px;position:relative;overflow:hidden}
+  .tile .lab{font-size:10px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
+  .tile.alert{border-color:#5c1f1f;box-shadow:inset 0 0 0 1px #ff413633,0 0 26px #ff41361c}
+  .tile.warn{border-color:#5a4415;box-shadow:inset 0 0 0 1px #ffb02033,0 0 26px #ffb02018}
+  .span2{grid-column:span 2}
+  /* Jauge : plus de chiffre au centre — le chiffre passe en bas, plus gros */
+  .dial{width:100px;height:100px;border-radius:50%;margin:6px auto 0;position:relative;
+    background:conic-gradient(from 225deg,var(--cyan) 0deg,var(--green) 150deg,var(--amber) 215deg,var(--red) 260deg,transparent 270deg 360deg);
+    display:grid;place-items:center}
+  .dial:before{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--panel)}
+  .dial .needle{position:absolute;inset:0}
+  .dial .needle:after{content:"";position:absolute;left:50%;top:12px;width:2px;height:34px;background:var(--white);transform:translateX(-50%);border-radius:2px;box-shadow:0 0 8px #fff8}
+  .dial.red{background:conic-gradient(from 225deg,var(--red) 0deg,var(--red) 250deg,transparent 250deg 360deg)}
+  .dial.amber{background:conic-gradient(from 225deg,var(--amber) 0deg,var(--amber) 190deg,transparent 190deg 360deg)}
+  .dial-center-dot{position:relative;width:8px;height:8px;border-radius:50%;background:#5d7183}
+  .dial-value{text-align:center;margin-top:2px}
+  .dial-value b{font-size:36px;font-weight:820;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+  .dial-value span{font-size:11px;color:var(--muted);margin-left:4px}
+  .dial-value.alert b{color:var(--red)} .dial-value.warn b{color:var(--amber)}
+  .leds{display:flex;gap:3px;margin:24px 0 14px}
+  .led{flex:1;height:14px;border-radius:2px;background:#1b2530}
+  .led.on{background:var(--green);box-shadow:0 0 8px #31d0aa88}
+  .led.mid{background:var(--amber);box-shadow:0 0 8px #ffb02088}
+  .led.hot{background:var(--red);box-shadow:0 0 8px #ff413688}
+  .big{font-size:46px;font-weight:800;letter-spacing:-.04em;line-height:1.05}
+  .unit{font-size:11px;color:var(--muted);margin-left:5px}
+  .bars{margin-top:20px;display:grid;gap:10px}
+  .brow{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--muted)}
+  .track{flex:1;height:8px;background:#1a222c;border-radius:6px;overflow:hidden}
+  .fill{height:100%;border-radius:6px;background:linear-gradient(90deg,var(--cyan),var(--green))}
+  .gauge{height:10px;background:linear-gradient(90deg,#1d5a8a,#3dd6f5 45%,var(--amber) 75%,var(--red));border-radius:6px;margin:24px 0 12px;position:relative}
+  .gauge:after{content:"";position:absolute;right:52%;top:-5px;width:3px;height:20px;background:#fff;border-radius:2px}
+  .delta{font-size:54px;font-weight:850;color:var(--red);letter-spacing:-.04em;margin-top:18px}
+  .delta.good{color:var(--green)}
+  .pre{text-align:center;color:var(--muted);font-size:11px}
+  .alerttxt{color:var(--red)!important} .warntxt{color:var(--amber)!important}
+  /* Widget 4 pneus */
+  .tire4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+  .tirecell{background:#111923;border:1px solid #24303c;border-radius:9px;padding:10px 4px;text-align:center}
+  .tirecell .pos{font-size:9px;color:var(--muted);letter-spacing:.12em}
+  .tirecell .ic{font-size:22px;color:#5c7285;margin:6px 0 4px}
+  .tirecell .v{font-size:17px;font-weight:780;font-variant-numeric:tabular-nums}
+  .tirecell .t{font-size:9px;color:var(--muted)}
+  .tirecell.red{border-color:#5c1f1f;background:#ff41360c} .tirecell.red .ic,.tirecell.red .v{color:var(--red)}
+  .tirecell.amber{border-color:#5a4415;background:#ffb0200c} .tirecell.amber .ic,.tirecell.amber .v{color:var(--amber)}
+  /* Chrono / tracé réel */
+  .chrono{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  .mapbox{background:#0b1015;border:1px solid var(--line);border-radius:10px;padding:10px;min-height:300px}
+  .mapbox svg{width:100%;height:250px}
+  .ctabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+  .ctab{font-size:10px;padding:5px 9px;border-radius:20px;border:1px solid var(--line);background:#111820;color:var(--muted);cursor:pointer}
+  .ctab.on{color:var(--cyan);border-color:#1c5b70;background:#3dd6f50d}
+  .cgroup{width:100%;font-size:9px;letter-spacing:.16em;color:#5c6d7e;text-transform:uppercase;margin:4px 0 0}
+  .k{font-size:10px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
+  .ctime{font-size:62px;font-weight:850;letter-spacing:-.05em;line-height:1}
+  .row2{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0}
+  .sect{display:grid;grid-template-columns:34px 1fr 60px;align-items:center;gap:10px;margin:10px 0}
+  .sect .s{font-size:11px;color:var(--muted)}
+  .sect .t{height:10px;border-radius:6px;background:#1a222c;position:relative;overflow:hidden}
+  .sect .t i{position:absolute;left:0;top:0;bottom:0;background:var(--green);border-radius:6px}
+  .sect .t i.v{background:var(--violet)}
+  .sect .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+  .best{margin-top:18px;padding:14px;border:1px solid #2c2a55;border-radius:10px;background:#a98bff0f}
+  .best .n{font-size:26px;font-weight:800;color:var(--violet)}
+  .chips{display:flex;gap:8px;margin-top:12px}
+  .chip{font-size:10px;padding:5px 10px;border:1px solid var(--line);border-radius:20px;color:var(--muted)}
+  .chip.on{color:var(--cyan);border-color:#1c5b70;background:#3dd6f50d}
+  /* Téléphones */
+  .phones{display:flex;gap:22px;justify-content:center;flex-wrap:wrap}
+  .phone{width:340px;min-height:650px;background:#0b0f14;border:9px solid #1a212a;border-radius:34px;padding:18px 16px;box-shadow:0 26px 60px #000a}
+  .notch{width:90px;height:7px;background:#28313c;border-radius:8px;margin:0 auto 18px}
+  .ptitle{font-weight:800;letter-spacing:.1em;font-size:13px;margin-bottom:16px}
+  .ptitle small{display:block;color:var(--muted);font-weight:500;letter-spacing:.05em;font-size:10px;margin-top:3px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+  .card h4{margin:0 0 10px;font-size:11px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+  .chips2{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .chips2 div{background:#182029;border:1px solid #26313d;border-radius:7px;padding:7px 4px;text-align:center;font-size:9px;color:#b9c6d4}
+  .slider{margin:12px 0}
+  .slider label{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-bottom:5px}
+  .slider .rail{height:5px;background:#1c2530;border-radius:5px;position:relative}
+  .slider .rail i{display:block;height:100%;background:var(--red);border-radius:5px;width:70%}
+  .dev{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:11px}
+  .kpi{display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line)}
+  .kpi b{font-size:19px}
+  .spark{height:70px;margin:12px 0;background:linear-gradient(180deg,transparent 60%,#ffffff08);border-left:1px solid var(--line);border-bottom:1px solid var(--line);position:relative}
+  .spark svg{width:100%;height:100%}
+  .btn{display:block;width:100%;padding:14px;border:0;border-radius:10px;background:linear-gradient(180deg,#ff5a50,#d62820);color:#fff;font-weight:850;letter-spacing:.14em;font-size:12px;margin-top:14px;box-shadow:0 10px 26px #ff413633}
+  .laprow{display:flex;justify-content:space-between;font-size:10px;padding:5px 0;color:var(--muted);border-bottom:1px solid #151d26}
+  .laprow.best{color:var(--violet)}
+  /* Tableau de bord téléphone */
+  .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .ptile{background:#111820;border:1px solid #26313d;border-radius:10px;padding:9px}
+  .ptile .lab{font-size:9px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+  .ptile .pv{font-size:26px;font-weight:800;letter-spacing:-.04em;line-height:1.2}
+  .ptile .pv.alert{color:var(--red)} .ptile .pv.warn{color:var(--amber)} .ptile .pv.good{color:var(--green)} .ptile .pv.violet{color:var(--violet)}
+  .ptile .pu{font-size:10px;color:var(--muted)}
+  .pbig{background:linear-gradient(135deg,#111c24,#0c1218);border:1px solid #273543;border-radius:12px;padding:12px;text-align:center;margin-bottom:10px}
+  .pbig .pv{font-size:52px;font-weight:850;letter-spacing:-.05em;line-height:1}
+  .pmini{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:8px}
+  .pmini div{border:1px solid #26313d;border-radius:7px;padding:6px 2px;text-align:center;font-size:11px;font-weight:700}
+  .pmini div.red{border-color:#5c1f1f;color:var(--red)} .pmini div.amber{border-color:#5a4415;color:var(--amber)}
+  .pmini small{display:block;color:var(--muted);font-size:8px;font-weight:500}
+  .pbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .pbtn{padding:10px;border:1px solid var(--line);border-radius:9px;text-align:center;font-size:10px;color:var(--muted);letter-spacing:.08em}
+  .pbtn.main{border-color:#5c1f1f;color:#ff7a72;background:#ff41360d}
+  .foot{color:#546374;font-size:11px;margin-top:22px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>G<span>-</span>TRACK <span style="color:var(--muted);font-weight:500">/ MOCKUPS v2</span></h1>
+  <p class="sub">Modifs : chiffres des jauges en bas et plus gros · widget 4 pneus · widget rapport supprimé · affichage téléphone · 22 tracés réels dont 15 circuits français (Bugatti, Dijon, Clastres, Mas du Clos…).</p>
+
+  <!-- PAGE 1 -->
+  <section>
+    <div class="sec-title"><b>01</b> Android Auto — Page 1 · Pilotage <span class="tag">rapport retiré</span></div>
+    <div class="hu">
+      <div class="bar"><div class="brand">G<i>-</i>TRACK</div><div class="page">PILOTAGE &nbsp;(1/3)</div><div class="icons"><div class="ico">‹</div><div class="ico">›</div></div></div>
+      <div class="grid">
+        <div class="tile">
+          <div class="lab">Vitesse</div>
+          <div class="dial"><div class="needle" style="transform:rotate(22deg)"></div><div class="dial-center-dot"></div></div>
+          <div class="dial-value"><b>148</b><span>km/h</span></div>
+        </div>
+        <div class="tile">
+          <div class="lab">Régime</div>
+          <div class="leds" id="leds"></div>
+          <div class="dial-value"><b>6 900</b><span>tr/min</span></div>
+        </div>
+        <div class="tile">
+          <div class="lab">Pression huile</div>
+          <div class="dial"><div class="needle" style="transform:rotate(48deg)"></div><div class="dial-center-dot"></div></div>
+          <div class="dial-value"><b>3.8</b><span>bar</span></div>
+        </div>
+        <div class="tile">
+          <div class="lab">Papillon / pédale</div>
+          <div class="bars">
+            <div class="brow">Papillon<div class="track"><div class="fill" style="width:87%"></div></div>87 %</div>
+            <div class="brow">Pédale<div class="track"><div class="fill" style="width:84%"></div></div>84 %</div>
+          </div>
+        </div>
+        <div class="tile">
+          <div class="lab">Pression freins</div>
+          <div class="gauge"></div>
+          <div class="dial-value"><b>24</b><span>bar</span></div>
+        </div>
+        <div class="tile">
+          <div class="lab">Delta chrono</div>
+          <div class="delta good">−0.32</div>
+          <div class="pre">vs meilleur tour</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAGE 2 -->
+  <section>
+    <div class="sec-title"><b>02</b> Android Auto — Page 2 · Températures &amp; pneus <span class="tag">widget 4 pneus</span></div>
+    <div class="hu">
+      <div class="bar"><div class="brand">G<i>-</i>TRACK</div><div class="page">TEMPÉRATURES &amp; PNEUS &nbsp;(2/3)</div><div class="icons"><div class="ico">‹</div><div class="ico">›</div></div></div>
+      <div class="grid">
+        <div class="tile alert">
+          <div class="lab alerttxt">Huile moteur ● CRITIQUE</div>
+          <div class="dial red"><div class="needle" style="transform:rotate(110deg)"></div><div class="dial-center-dot"></div></div>
+          <div class="dial-value alert"><b>118</b><span>°C</span></div>
+        </div>
+        <div class="tile warn">
+          <div class="lab warntxt">Huile boîte ● ATTENTION</div>
+          <div class="dial amber"><div class="needle" style="transform:rotate(70deg)"></div><div class="dial-center-dot"></div></div>
+          <div class="dial-value warn"><b>112</b><span>°C</span></div>
+        </div>
+        <div class="tile">
+          <div class="lab">Liquide de refroidissement</div>
+          <div class="dial"><div class="needle" style="transform:rotate(40deg)"></div><div class="dial-center-dot"></div></div>
+          <div class="dial-value"><b>98</b><span>°C</span></div>
+        </div>
+        <div class="tile span2">
+          <div class="lab">Pneus — pression &amp; température (4 roues)</div>
+          <div class="tire4">
+            <div class="tirecell red"><div class="pos">AV G</div><div class="ic">◉</div><div class="v">2.42</div><div class="t">78 °C</div></div>
+            <div class="tirecell"><div class="pos">AV D</div><div class="ic">◉</div><div class="v">2.38</div><div class="t">76 °C</div></div>
+            <div class="tirecell amber"><div class="pos">AR G</div><div class="ic">◉</div><div class="v">2.24</div><div class="t">88 °C</div></div>
+            <div class="tirecell"><div class="pos">AR D</div><div class="ic">◉</div><div class="v">2.26</div><div class="t">85 °C</div></div>
+          </div>
+          <div class="pre" style="text-align:left;margin-top:8px">Rouge = pression hors plage · Ambre = température élevée</div>
+        </div>
+        <div class="tile warn">
+          <div class="lab warntxt">Temp. pneu max ● ATTENTION</div>
+          <div class="big warntxt" style="margin-top:26px">88</div><div class="unit">°C — arrière gauche</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHRONO — TRACÉS RÉELS -->
+  <section>
+    <div class="sec-title"><b>03</b> Circuit &amp; Chrono — tracés réels <span class="tag">GeoJSON · 7 circuits</span></div>
+    <div class="chrono">
+      <div class="mapbox">
+        <div class="ctabs" id="ctabs"></div>
+        <svg viewBox="0 0 380 240" id="tsvg">
+          <path id="trackPath" fill="none" stroke="#26333f" stroke-width="13" stroke-linejoin="round"/>
+          <path id="trackDash" fill="none" stroke="#3dd6f5" stroke-width="2.5" stroke-dasharray="7 9"/>
+          <g id="sectors"></g>
+          <line id="sfLine" stroke="#f4f8ff" stroke-width="4"/>
+          <circle id="carDot" r="7" fill="#3dd6f5" stroke="#eaffff" stroke-width="2.5"/>
+          <text id="sfLabel" fill="#8ea0b4" font-size="10">SF</text>
+        </svg>
+        <div class="chips"><span class="chip on">● RACEBOX 25 Hz</span><span class="chip">GPS téléphone</span></div>
+        <div class="k" id="trackInfo" style="margin-top:10px"></div>
+      </div>
+      <div>
+        <div class="k">Tour en cours</div>
+        <div class="ctime">1:42.38</div>
+        <div class="row2"><span class="k">Tour 07 / 24</span><span style="color:var(--green);font-weight:700">● tour lancé</span></div>
+        <div class="k">Secteurs</div>
+        <div class="sect"><span class="s">S1</span><div class="t"><i style="width:82%"></i></div><span class="v">34.12</span></div>
+        <div class="sect"><span class="s">S2</span><div class="t"><i class="v" style="width:96%"></i></div><span class="v" style="color:var(--violet)">41.08</span></div>
+        <div class="sect"><span class="s">S3</span><div class="t"><i style="width:65%"></i></div><span class="v">27.18</span></div>
+        <div class="best"><div class="k">Tour optimal théorique</div><div class="n">1:40.91</div><div class="k" style="margin-top:6px">Δ vs meilleur &nbsp;<b style="color:var(--green)">−1.47</b></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CONFIG (inchangée) -->
+  <section>
+    <div class="sec-title"><b>04</b> App compagnon — configuration &amp; résumé paddock <span class="tag">validé</span></div>
+    <div class="phones">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="ptitle">G-TRACK / CONFIGURATION<small>pages Android Auto · seuils · appareils</small></div>
+        <div class="card"><h4>Page 1 · Pilotage</h4><div class="chips2"><div>Vitesse</div><div>Régime</div><div>Pression huile</div><div>Papillon</div><div>Freins</div><div>Delta</div></div></div>
+        <div class="card"><h4>Page 2 · Pneus &amp; températures</h4><div class="chips2"><div>Huile mot.</div><div>Huile boîte</div><div>LdR</div><div>4 pneus</div><div>T° pneu</div><div>Carburant</div></div></div>
+        <div class="card">
+          <h4>Seuils d'alerte</h4>
+          <div class="slider"><label>Huile moteur <b>115 °C</b></label><div class="rail"><i style="width:74%"></i></div></div>
+          <div class="slider"><label>Liquide de refroidissement <b>105 °C</b></label><div class="rail"><i style="width:82%"></i></div></div>
+          <div class="slider"><label>Pression pneu <b>1.8 – 2.6 bar</b></label><div class="rail"><i style="width:60%;background:var(--amber)"></i></div></div>
+        </div>
+        <div class="card"><h4>Appareils</h4>
+          <div class="dev"><span>RaceBox Mini S</span><span style="color:var(--green)">● connecté</span></div>
+          <div class="dev"><span>ELM327 · BLE</span><span style="color:var(--green)">● connecté</span></div>
+          <div class="dev"><span>Profil véhicule</span><span>Alpine A110</span></div>
+        </div>
+      </div>
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="ptitle">G-TRACK / RÉSUMÉ DE SESSION<small>Red Bull Ring · 22 nov. 2026</small></div>
+        <div class="card"><div class="k">Meilleur tour</div><div class="kpi"><b style="font-size:30px">1:42.38</b><span class="chip on">tour 12</span></div>
+          <div class="k">Tour optimal théorique</div><div class="kpi"><b style="color:var(--violet)">1:40.91</b><span class="k">S1 34.12 · S2 41.08 · S3 27.18</span></div>
+          <div class="kpi"><span class="k">Tours session / journée</span><b>24 / 87</b></div>
+        </div>
+        <div class="card"><h4>Évolution des tours</h4>
+          <div class="spark"><svg viewBox="0 0 300 70" preserveAspectRatio="none"><polyline points="0,52 30,44 60,47 90,30 120,36 150,22 180,26 210,14 240,18 270,10 300,16" fill="none" stroke="#3dd6f5" stroke-width="2"/><circle cx="270" cy="10" r="4" fill="#a98bff"/></svg></div>
+          <div class="laprow best"><span>Tour 12 · meilleur</span><span>1:42.38</span></div>
+          <div class="laprow"><span>Tour 07</span><span>1:43.85</span></div>
+          <div class="laprow"><span>Tour 03 · out-lap</span><span>1:51.20</span></div>
+        </div>
+        <div class="card"><h4>Synchronisation vidéo</h4><div class="k">Dernier marqueur</div>
+          <div class="kpi"><b style="font-size:16px">TOP_SYNCHRO</b><span class="k">elapsed 111 000 ms</span></div>
+        </div>
+        <div class="btn">● TOP SYNCHRO</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- AFFICHAGE TÉLÉPHONE (sans Android Auto) -->
+  <section>
+    <div class="sec-title"><b>05</b> Affichage téléphone <span class="tag">sans Android Auto · paysage/portrait</span></div>
+    <div class="phones">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="ptitle">G-TRACK / TABLEAU DE BORD<small>vue conducteur · 1 Hz · plein écran</small></div>
+        <div class="pbig">
+          <div class="k">Vitesse</div><div class="pv">148 <span style="font-size:16px;color:var(--muted)">km/h</span></div>
+          <div class="k" style="margin-top:6px">Régime 6 900 tr/min</div>
+        </div>
+        <div class="pgrid">
+          <div class="ptile"><div class="lab">Huile moteur</div><div class="pv alert">118<span class="pu"> °C</span></div></div>
+          <div class="ptile"><div class="lab">Huile boîte</div><div class="pv warn">112<span class="pu"> °C</span></div></div>
+          <div class="ptile"><div class="lab">Delta</div><div class="pv good">−0.32</div></div>
+          <div class="ptile"><div class="lab">Freins</div><div class="pv">24<span class="pu"> bar</span></div></div>
+        </div>
+        <div class="card" style="margin-top:10px"><h4>Pneus (4 roues)</h4>
+          <div class="pmini"><div class="red">2.42<small>AV G · 78°</small></div><div>2.38<small>AV D · 76°</small></div><div class="amber">2.24<small>AR G · 88°</small></div><div>2.26<small>AR D · 85°</small></div></div>
+        </div>
+        <div class="pbtns"><div class="pbtn">◎ Chrono</div><div class="pbtn main">● TOP SYNCHRO</div></div>
+      </div>
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="ptitle">G-TRACK / CIRCUIT &amp; CHRONO<small>tracé réel · secteurs · tour optimal</small></div>
+        <div class="card">
+          <div class="ctabs" id="ctabs2"></div>
+          <svg viewBox="0 0 380 240" id="tsvg2" style="width:100%;height:190px">
+            <path id="trackPath2" fill="none" stroke="#26333f" stroke-width="13" stroke-linejoin="round"/>
+            <path id="trackDash2" fill="none" stroke="#3dd6f5" stroke-width="2.5" stroke-dasharray="7 9"/>
+            <g id="sectors2"></g><line id="sfLine2" stroke="#f4f8ff" stroke-width="4"/>
+            <circle id="carDot2" r="7" fill="#3dd6f5" stroke="#eaffff" stroke-width="2.5"/>
+          </svg>
+          <div class="k" id="trackInfo2"></div>
+        </div>
+        <div class="card"><div class="k">Tour en cours</div><div class="kpi"><b style="font-size:34px">1:42.38</b><span class="chip on">07 / 24</span></div>
+          <div class="kpi"><span class="k">Secteurs</span><span class="k">34.12 · 41.08 · 27.18</span></div>
+          <div class="kpi"><span class="k">Optimal théorique</span><b style="color:var(--violet);font-size:17px">1:40.91</b></div>
+          <div class="kpi"><span class="k">Δ / meilleur</span><b style="color:var(--green);font-size:17px">−1.47</b></div>
+        </div>
+        <div class="pbtns"><div class="pbtn">◉ RaceBox 25 Hz</div><div class="pbtn main">● TOP SYNCHRO</div></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="foot">G-Track · F1 : <code>bacinger/f1-circuits</code> (OSM) · France : <code>yourdatadriven.com/track-maps</code> (OSM, à citer) · scripts <code>build_circuits*.ps1</code></div>
+</div>
+
+<script src="circuits.js"></script>
+<script src="circuits_fr.js"></script>
+<script>
+  const ALL_CIRCUITS = [
+    { group: 'International', list: CIRCUITS },
+    { group: 'France · circuits club', list: CIRCUITS_FR }
+  ];
+  const DEFAULT_CIRCUIT = 7; // Bugatti — premier circuit français
+  const leds = document.getElementById('leds');
+  for (let i = 0; i < 20; i++) {
+    const d = document.createElement('div');
+    d.className = 'led' + (i < 11 ? ' on' : i < 16 ? ' mid' : i < 17 ? ' hot' : '');
+    leds.appendChild(d);
+  }
+
+  // Deux instances de la carte (page chrono + téléphone)
+  function mountMap(suffix) {
+    const tabs = document.getElementById('ctabs' + suffix);
+    const path = document.getElementById('trackPath' + suffix);
+    const dash = document.getElementById('trackDash' + suffix);
+    const sectors = document.getElementById('sectors' + suffix);
+    const sf = document.getElementById('sfLine' + suffix);
+    const car = document.getElementById('carDot' + suffix);
+    const info = document.getElementById('trackInfo' + suffix);
+
+    const flat = ALL_CIRCUITS.flatMap(g => g.list);
+    let idx = 0;
+    ALL_CIRCUITS.forEach(group => {
+      const label = document.createElement('div');
+      label.className = 'cgroup';
+      label.textContent = group.group;
+      tabs.appendChild(label);
+      group.list.forEach(c => {
+        const i = idx++;
+        const b = document.createElement('div');
+        b.className = 'ctab' + (i === DEFAULT_CIRCUIT ? ' on' : '');
+        b.textContent = c[0].replace('Circuit de ', '').replace('International ', '').replace(' Circuit', '');
+        b.onclick = () => {
+          [...tabs.children].forEach(x => x.classList.remove('on'));
+          b.classList.add('on');
+          draw(i);
+        };
+        tabs.appendChild(b);
+      });
+    });
+
+    function draw(i) {
+      const [name, km, d] = flat[i];
+      path.setAttribute('d', d);
+      dash.setAttribute('d', d);
+      const src = i < CIRCUITS.length ? 'OSM / GeoJSON F1' : 'Your Data Driven / OSM';
+      info.textContent = name + ' · ' + km + ' km · tracé réel · ' + src;
+      const len = path.getTotalLength();
+
+      // Ligne SF + lignes de secteurs perpendiculaires à la piste
+      const pointAt = (fraction) => {
+        const at = len * fraction;
+        const a = path.getPointAtLength(Math.max(0, at - 3));
+        const b = path.getPointAtLength(Math.min(len, at + 3));
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const m = Math.hypot(dx, dy) || 1;
+        return { x: a.x, y: a.y, nx: -dy / m * 13, ny: dx / m * 13 };
+      };
+      const crossLine = (parent, p, color, width) => {
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', p.x - p.nx); line.setAttribute('y1', p.y - p.ny);
+        line.setAttribute('x2', p.x + p.nx); line.setAttribute('y2', p.y + p.ny);
+        line.setAttribute('stroke', color); line.setAttribute('stroke-width', width);
+        parent.appendChild(line);
+      };
+      sectors.innerHTML = '';
+      crossLine(sectors, pointAt(0.34), '#31d0aa', 2.5);
+      crossLine(sectors, pointAt(0.68), '#a98bff', 2.5);
+      const sfp = pointAt(0);
+      sf.setAttribute('x1', sfp.x - sfp.nx); sf.setAttribute('y1', sfp.y - sfp.ny);
+      sf.setAttribute('x2', sfp.x + sfp.nx); sf.setAttribute('y2', sfp.y + sfp.ny);
+
+      const p = path.getPointAtLength(len * 0.56);
+      car.setAttribute('cx', p.x); car.setAttribute('cy', p.y);
+    }
+    draw(DEFAULT_CIRCUIT);
+  }
+  mountMap('');
+  mountMap('2');
+</script>
+</body>
+</html>

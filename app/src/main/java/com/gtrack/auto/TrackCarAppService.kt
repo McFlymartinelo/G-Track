@@ -10,7 +10,8 @@ import androidx.car.app.validation.HostValidator
  */
 class TrackCarAppService : CarAppService() {
 
-    override fun createHostValidator(): HostValidator = HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+    override fun createHostValidator(): HostValidator =
+        HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
 
     override fun onCreateSession(): Session = TrackCarSession()
 }

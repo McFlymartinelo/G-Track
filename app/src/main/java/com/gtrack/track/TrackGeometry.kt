@@ -17,7 +17,11 @@ data class TrackGeometry(
     val sector1Line: VirtualLine,
     val sector2Line: VirtualLine,
     val sector3Line: VirtualLine,
-    val circuitOutline: List<GeoPoint>
+    val circuitOutline: List<GeoPoint>,
+    /** Identifiants du catalogue (assets/circuits.json) pour le log et la réédition des lignes. */
+    val circuitId: String? = null,
+    val layoutId: String? = null,
+    val lengthM: Float? = null
 ) {
     companion object {
         /** Red Bull Ring (Spielberg) — tracé simplifié + lignes SF/secteurs. */

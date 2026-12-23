@@ -33,7 +33,14 @@ data class ObdPidQuery(
     /** Header CAN ELM327 (ATSH) à poser avant la requête, ex. «745». Null = header par défaut. */
     val header: String? = null,
     /** Si défini avec [decoder], écrit la valeur dans le snapshot (champ [ObdTelemetryField.EXTENDED]). */
-    val writer: ObdSnapshotWriter? = null
+    val writer: ObdSnapshotWriter? = null,
+    /** Cadence de polling (voir [ObdPollTier]). Défaut FAST pour compatibilité avec les profils existants. */
+    val tier: ObdPollTier = ObdPollTier.FAST,
+    /**
+     * Clé logique de la métrique (alignée sur `WidgetType.id`). `null` = requête « cœur »
+     * toujours active (capteurs indispensables, identification…).
+     */
+    val metricKey: String? = null
 ) {
     constructor(pid: String, field: ObdTelemetryField) : this(
         pidHex = pid,

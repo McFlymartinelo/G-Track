@@ -1,0 +1,203 @@
+{
+  "version": 1,
+  "name": "Endurance — températures et pneus",
+  "video": {
+    "width": null,
+    "height": null,
+    "fps": null,
+    "encoder": "auto",
+    "quality": 20,
+    "preset": "medium",
+    "audio": "aac"
+  },
+  "data": {
+    "speed_source": "auto",
+    "stale_after_s": 3.0
+  },
+  "sync": {
+    "mode": "offset",
+    "marker_label": "TOP_SYNCHRO",
+    "video_marker_time": 0.0,
+    "offset_s": 0.0,
+    "anchors": []
+  },
+  "units": {
+    "speed": "kmh",
+    "temp": "c"
+  },
+  "theme": {
+    "font": "bahnschrift",
+    "mono": "consolas",
+    "text": "#E8EEF5",
+    "muted": "#7D8DA0",
+    "accent": "#3DD6F5",
+    "green": "#31D0AA",
+    "amber": "#FFB020",
+    "red": "#FF4136",
+    "violet": "#A98BFF",
+    "panel": "#070A0ED9",
+    "panel_alt": "#0E1319E6",
+    "line": "#26313D",
+    "radius": 14,
+    "shadow": true
+  },
+  "thresholds": {
+    "oil_temp_c": {
+      "warn": 110,
+      "alert": 115,
+      "direction": "high"
+    },
+    "water_temp_c": {
+      "warn": 100,
+      "alert": 105,
+      "direction": "high"
+    },
+    "gearbox_oil_temp_c": {
+      "warn": 115,
+      "alert": 125,
+      "direction": "high"
+    },
+    "tire_t_fl_c": {
+      "warn": 85,
+      "alert": 95,
+      "direction": "high"
+    },
+    "tire_t_fr_c": {
+      "warn": 85,
+      "alert": 95,
+      "direction": "high"
+    },
+    "tire_t_rl_c": {
+      "warn": 85,
+      "alert": 95,
+      "direction": "high"
+    },
+    "tire_t_rr_c": {
+      "warn": 85,
+      "alert": 95,
+      "direction": "high"
+    },
+    "oil_pressure_bar": {
+      "warn": 2.0,
+      "alert": 1.2,
+      "direction": "low"
+    },
+    "batt_v": {
+      "warn": 12.2,
+      "alert": 11.5,
+      "direction": "low"
+    }
+  },
+  "widgets": [
+    {
+      "id": "speed",
+      "type": "speed",
+      "anchor": "bottom-left",
+      "pos": [
+        0.045,
+        0.945
+      ],
+      "scale": 1.0,
+      "max": 300,
+      "gauge": true,
+      "unit": "auto",
+      "label": "SPEED"
+    },
+    {
+      "id": "rpm",
+      "type": "rpm",
+      "anchor": "bottom-center",
+      "pos": [
+        0.5,
+        0.955
+      ],
+      "scale": 1.0,
+      "max": 8000,
+      "segments": 36,
+      "show_gear": true
+    },
+    {
+      "id": "lap",
+      "type": "lap",
+      "anchor": "top-left",
+      "pos": [
+        0.03,
+        0.04
+      ],
+      "scale": 1.0,
+      "show_best": true,
+      "show_last": true,
+      "show_delta": true,
+      "show_sectors": true
+    },
+    {
+      "id": "temps",
+      "type": "values",
+      "anchor": "top-right",
+      "pos": [
+        0.97,
+        0.04
+      ],
+      "scale": 1.0,
+      "title": "MOTEUR / PNEUS",
+      "rows": [
+        {
+          "key": "oil_temp_c",
+          "label": "OIL",
+          "unit": "°C",
+          "decimals": 0
+        },
+        {
+          "key": "water_temp_c",
+          "label": "WATER",
+          "unit": "°C",
+          "decimals": 0
+        },
+        {
+          "key": "gearbox_oil_temp_c",
+          "label": "GBOX",
+          "unit": "°C",
+          "decimals": 0
+        },
+        {
+          "key": "tire_t_fl_c",
+          "label": "TYRE FL",
+          "unit": "°C",
+          "decimals": 0
+        },
+        {
+          "key": "tire_t_fr_c",
+          "label": "TYRE FR",
+          "unit": "°C",
+          "decimals": 0
+        },
+        {
+          "key": "tire_t_rl_c",
+          "label": "TYRE RL",
+          "unit": "°C",
+          "decimals": 0
+        },
+        {
+          "key": "tire_t_rr_c",
+          "label": "TYRE RR",
+          "unit": "°C",
+          "decimals": 0
+        }
+      ],
+      "width": 300
+    },
+    {
+      "id": "map",
+      "type": "map",
+      "anchor": "bottom-right",
+      "pos": [
+        0.97,
+        0.955
+      ],
+      "scale": 1.0,
+      "size": 0.2,
+      "title": "CIRCUIT",
+      "trail": true
+    }
+  ]
+}

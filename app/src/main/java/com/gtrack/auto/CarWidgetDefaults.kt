@@ -11,22 +11,24 @@ object CarWidgetDefaults {
         AutoTelemetryPage.LIVE_MAP -> data1()
     }
 
+    /** Page 1 — pilotage : pas de widget rapport (peu utile), priorité aux pressions. */
     fun data1(): List<WidgetType> = listOf(
         WidgetType.SPEED,
         WidgetType.RPM,
-        WidgetType.TURBO_PRESSURE,
-        WidgetType.WATER_TEMP,
-        WidgetType.OIL_TEMP,
-        WidgetType.LATERAL_G
+        WidgetType.OIL_PRESSURE,
+        WidgetType.THROTTLE,
+        WidgetType.BRAKE_PRESSURE,
+        WidgetType.DELTA_CHRONO
     )
 
+    /** Page 2 — températures & pneus : widget compact 4 pneus. */
     fun data2(): List<WidgetType> = listOf(
-        WidgetType.AFR,
-        WidgetType.IGNITION,
-        WidgetType.ENGINE_LOAD,
-        WidgetType.THROTTLE,
-        WidgetType.DELTA_CHRONO,
-        WidgetType.O2_VOLTAGE
+        WidgetType.OIL_TEMP,
+        WidgetType.GEARBOX_OIL_TEMP,
+        WidgetType.WATER_TEMP,
+        WidgetType.TIRE_QUICK,
+        WidgetType.TIRE_TEMP_FL,
+        WidgetType.FUEL_LEVEL
     )
 
     /** Deux pages de 6 widgets personnalisables (Data 1 / Data 2). */

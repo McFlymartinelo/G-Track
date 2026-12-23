@@ -1,7 +1,6 @@
 *.iml
 .gradle/
-.kotlin/
-local.properties
+/local.properties
 /.idea/
 .DS_Store
 /build/
@@ -9,7 +8,10 @@ local.properties
 .externalNativeBuild/
 .cxx/
 app/build/
-*.apk
-*.aab
+keystore.properties
 *.jks
 *.keystore
+.kotlin/
+/dist/
+*.apk
+*.aab

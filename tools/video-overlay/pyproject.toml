@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gtrack-overlay"
+version = "0.1.0"
+description = "Incrustation de télémétrie G-Track (RaceBox + OBD) dans une vidéo embarquée"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "G-Track" }]
+dependencies = [
+  "Pillow>=10.0",
+  "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+yaml = ["PyYAML>=6.0"]
+dev = ["pyyaml>=6.0"]
+
+[project.scripts]
+gtrack-overlay = "gtrack_overlay.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["gtrack_overlay*"]
+
+[tool.setuptools.package-data]
+gtrack_overlay = ["ui_assets/*"]

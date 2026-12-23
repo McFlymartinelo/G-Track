@@ -10,25 +10,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
-import com.gtrack.obd.ObdConnectionState
-import com.gtrack.telemetry.TelemetryService
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
+import com.gtrack.ui.gtrack.GtRoot
+import com.gtrack.ui.gtrack.GtColors
 
-/** Application téléphone : grille télémétrie + popup OBD. */
+/** Application téléphone : tableau de bord conducteur + pages Android Auto. */
 class MainActivity : ComponentActivity() {
-
-    private var connectionState by mutableStateOf<ObdConnectionState?>(null)
-    private var pollJob: Job? = null
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -42,15 +30,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    background = Color(0xFF0A0A0A),
-                    surface = Color(0xFF0A0A0A)
+                    background = GtColors.Bg,
+                    surface = GtColors.Panel,
+                    primary = GtColors.Red,
+                    secondary = GtColors.Cyan
                 )
             ) {
-                TelemetryDashboardScreen(
-                    obdConnectionState = connectionState,
-                    onRequestPermissions = { requestRuntimePermissions() },
-                    phoneFullscreen = true
-                )
+                GtRoot(onRequestPermissions = { requestRuntimePermissions() })
             }
         }
     }
@@ -58,31 +44,11 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         hideSystemBars()
-        startObdPolling()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
-    }
-
-    override fun onStop() {
-        pollJob?.cancel()
-        pollJob = null
-        super.onStop()
-    }
-
-    private fun startObdPolling() {
-        pollJob?.cancel()
-        pollJob = CoroutineScope(Dispatchers.Main).launch {
-            while (isActive) {
-                connectionState = TelemetryService.getInstance()
-                    ?.getObdConnector()
-                    ?.connectionState
-                    ?.value
-                delay(400)
-            }
-        }
     }
 
     private fun requestRuntimePermissions() {

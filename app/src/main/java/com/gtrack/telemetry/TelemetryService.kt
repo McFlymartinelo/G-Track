@@ -4,34 +4,41 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
-import android.os.IBinder
-import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
+import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.gtrack.R
+import com.gtrack.BuildConfig
+import com.gtrack.auto.CarWidgetDefaults
 import com.gtrack.obd.ObdConnectionState
 import com.gtrack.obd.ObdConnector
 import com.gtrack.obd.ObdDebugLog
+import com.gtrack.gnss.GnssFix
+import com.gtrack.gnss.GnssSourceKind
+import com.gtrack.gnss.RaceBoxBleClient
+import com.gtrack.obd.ObdAlpinePidCatalog
+import com.gtrack.obd.ObdPollSnapshot
+import com.gtrack.obd.ObdPriorityPoller
+import com.gtrack.session.JsonlSessionLogger
+import com.gtrack.session.LogSchema
 import com.gtrack.obd.ObdConnectorFactory
 import com.gtrack.obd.ObdLinkType
 import com.gtrack.obd.ObdPidReader
 import com.gtrack.obd.ObdPresetCatalog
 import com.gtrack.obd.ObdSettingsStore
 import com.gtrack.obd.ObdSnapshot
-import com.gtrack.track.DemoCircuitDriver
-import com.gtrack.track.GeoPoint
-import com.gtrack.track.TrackGeometry
 import com.gtrack.track.TrackManager
+import com.gtrack.track.circuit.CircuitCatalogRepository
 import com.google.android.gms.location.FusedLocationProviderClient
-import com.google.android.gms.location.LocationCallback
-import com.google.android.gms.location.LocationRequest
-import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,8 +48,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.math.cos
 import kotlin.random.Random
 
 /**
@@ -65,8 +76,8 @@ class TelemetryService : Service() {
         private const val OBD_RECONNECT_MIN_MS = 12_000L
         private const val OBD_RECONNECT_MAX_MS = 60_000L
 
-        /** Fréquence GPS : 10 Hz, nécessaire pour un chrono à ±0,1 s. */
-        private const val GPS_UPDATE_INTERVAL_MS = 100L
+        /** Évite d’activer/désactiver le GPS en boucle (icône qui clignote). */
+        private const val GPS_POLL_INTERVAL_MS = 1_500L
 
         fun getInstance(): TelemetryService? = instance
 
@@ -116,35 +127,40 @@ class TelemetryService : Service() {
     private val _recordingFlow = MutableStateFlow(false)
     val recordingFlow: StateFlow<Boolean> = _recordingFlow.asStateFlow()
 
+    /** Horodatage du dernier marqueur TOP_SYNCHRO (elapsed session), pour le résumé. */
+    private val _lastTopSynchroElapsedMs = MutableStateFlow<Long?>(null)
+    val lastTopSynchroElapsedMs: StateFlow<Long?> = _lastTopSynchroElapsedMs.asStateFlow()
+
     private lateinit var csvLogger: CsvSessionLogger
     private lateinit var fusedLocationClient: FusedLocationProviderClient
     private lateinit var obdSettings: ObdSettingsStore
     private lateinit var obdConnector: ObdConnector
     private lateinit var obdPidReader: ObdPidReader
+    private lateinit var obdPoller: ObdPriorityPoller
+    private lateinit var jsonlLogger: JsonlSessionLogger
+    private lateinit var circuitRepo: CircuitCatalogRepository
+    private val raceBox = RaceBoxBleClient()
     private var activeLinkType: ObdLinkType = ObdLinkType.BLE
     private val trackManager = TrackManager()
 
+    /** Horloge monotone de session : base des `elapsed_ms` du log. */
+    private var sessionStartElapsedMs = SystemClock.elapsedRealtime()
+    private var jsonlMeta: LogSchema.SessionMeta? = null
+    private var jsonlJob: Job? = null
+    private var jsonlLapJob: Job? = null
+    private var raceBoxJob: Job? = null
+
     val trackState = trackManager.state
 
-    private val locationCallback = object : LocationCallback() {
-        override fun onLocationResult(result: LocationResult) {
-            for (location in result.locations) {
-                lastLatitude = location.latitude
-                lastLongitude = location.longitude
-                val timeMs = if (location.time > 0) location.time else System.currentTimeMillis()
-                trackManager.onGpsUpdate(location.latitude, location.longitude, timeMs)
-            }
-        }
-    }
-
     private var acquisitionJob: Job? = null
-    private var demoDriver: DemoCircuitDriver? = null
-    private var locationUpdatesStarted = false
+    private var gpsPollJob: Job? = null
     private var useSimulation = true
     private var obdConfigured = false
     @Volatile private var scanPaused = false
-    @Volatile private var lastLatitude = 0.0
-    @Volatile private var lastLongitude = 0.0
+    private var lastLatitude = 0.0
+    private var lastLongitude = 0.0
+    private var demoProgress = 0.98
+    private var demoLastTickMs = 0L
     private var lastReconnectAttemptMs = 0L
     private var obdReconnectBackoffMs = OBD_RECONNECT_MIN_MS
 
@@ -161,6 +177,8 @@ class TelemetryService : Service() {
             obdPidReader.setPreset(ObdPresetCatalog.byId(obdSettings.getPresetId()))
         }
         csvLogger = CsvSessionLogger(appContext)
+        jsonlLogger = JsonlSessionLogger(appContext)
+        circuitRepo = CircuitCatalogRepository(appContext)
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(appContext)
         createNotificationChannel()
     }
@@ -228,20 +246,87 @@ class TelemetryService : Service() {
 
     fun getTrackManager(): TrackManager = trackManager
 
+    /** Circuits préchargés (assets/circuits.json) pour le sélecteur du téléphone. */
+    fun availableCircuits() = circuitRepo.circuits()
+
+    /** Snapshot du poller (fraîcheur des métriques) pour la Car App ; null en démo. */
+    fun obdPollSnapshot(): ObdPollSnapshot? =
+        if (useSimulation) null else if (::obdPoller.isInitialized) obdPoller.snapshot.value else ObdPollSnapshot()
+
+    /** Active un circuit + un layout (SF et secteurs issus du catalogue). */
+    fun selectCircuit(circuitId: String, layoutId: String? = null) {
+        val id = layoutId ?: circuitRepo.byId(circuitId)?.layouts?.firstOrNull()?.id ?: return
+        // Déjà actif (ex. rotation de l'écran) : ne pas remettre le chrono à zéro.
+        val current = trackManager.currentGeometry()
+        if (current.circuitId == circuitId && current.layoutId == id) return
+        circuitRepo.geometry(circuitId, id)?.let { trackManager.setGeometry(it) }
+    }
+
+    /** Marqueur explicite de synchronisation vidéo, posé dans le log JSONL. */
+    fun markTopSynchro() {
+        val epoch = System.currentTimeMillis()
+        val elapsed = SystemClock.elapsedRealtime() - sessionStartElapsedMs
+        _lastTopSynchroElapsedMs.value = elapsed
+        scope.launch { jsonlLogger.markTopSynchro(epoch, elapsed) }
+    }
+
+    /** Source GNSS prioritaire : RaceBox BLE (retombée sur le GPS téléphone sinon). */
+    fun connectRaceBox(address: String) {
+        try {
+            val device = BluetoothAdapter.getDefaultAdapter()?.getRemoteDevice(address) ?: return
+            raceBox.connect(device)
+        } catch (_: SecurityException) {
+            ObdDebugLog.logInfo("Permission Bluetooth manquante pour la RaceBox")
+        }
+    }
+
     fun isRecording(): Boolean = _recordingFlow.value
 
     /** Démarre l'enregistrement CSV de la session courante (bouton REC). */
     fun startRecording() {
         if (_recordingFlow.value) return
         _recordingFlow.value = true
-        scope.launch { csvLogger.startSession() }
+        scope.launch {
+            csvLogger.startSession()
+            val geo = trackManager.currentGeometry()
+            val preset = obdPidReader.getActivePreset()
+            val meta = LogSchema.SessionMeta(
+                sessionId = "gtrack_${System.currentTimeMillis()}",
+                startEpochMs = System.currentTimeMillis(),
+                startElapsedOriginMs = sessionStartElapsedMs,
+                vehicle = LogSchema.VehicleMeta(
+                    brand = preset.brand,
+                    model = preset.model ?: "—",
+                    presetId = preset.id
+                ),
+                track = LogSchema.TrackMeta(
+                    name = geo.name,
+                    id = geo.circuitId,
+                    latitudeStart = geo.startFinishLine.pointA.latitude,
+                    longitudeStart = geo.startFinishLine.pointA.longitude
+                ),
+                widgetPages = CarWidgetDefaults.twoCarPages().map { page -> page.map { it.id } },
+                thresholds = emptyMap(),
+                appVersion = BuildConfig.VERSION_NAME
+            )
+            jsonlMeta = meta
+            jsonlLogger.startSession(meta)
+        }
     }
 
-    /** Stoppe et clôture le fichier CSV en cours. */
+    /** Stoppe et clôture les fichiers CSV et JSONL en cours. */
     fun stopRecording() {
         if (!_recordingFlow.value) return
         _recordingFlow.value = false
-        scope.launch { csvLogger.endSession() }
+        scope.launch {
+            csvLogger.endSession()
+            val state = trackManager.state.value
+            val theoretical = state.bestSectorTimesMs
+                .takeIf { sectors -> sectors.all { it > 0L } }
+                ?.sum()
+            jsonlLogger.endSession(state.bestLapMs, theoretical)
+            jsonlMeta = null
+        }
     }
 
     fun toggleRecording() {
@@ -283,6 +368,9 @@ class TelemetryService : Service() {
 
     private fun startDemoSession() {
         stopAcquisition()
+        _lastTopSynchroElapsedMs.value = null
+        demoProgress = 0.98
+        demoLastTickMs = 0L
         if (::obdConnector.isInitialized) {
             obdConnector.disconnect()
         }
@@ -298,6 +386,7 @@ class TelemetryService : Service() {
 
     private fun startObdSession() {
         useSimulation = false
+        _lastTopSynchroElapsedMs.value = null
         if (!startTelemetryForeground(demoMode = false)) {
             stopSelf()
             return
@@ -365,12 +454,47 @@ class TelemetryService : Service() {
 
     private fun startAcquisition() {
         acquisitionJob?.cancel()
-        stopLocationUpdates()
-        // La démo roule sur son propre circuit virtuel ; une session réelle
-        // utilise le circuit chargé (Red Bull Ring par défaut pour l'instant).
-        val geometry = if (useSimulation) TrackGeometry.demoCircuit() else TrackGeometry.defaultSample()
-        trackManager.setGeometry(geometry)
-        demoDriver = if (useSimulation) DemoCircuitDriver(geometry.circuitOutline) else null
+        gpsPollJob?.cancel()
+        sessionStartElapsedMs = SystemClock.elapsedRealtime()
+        trackManager.resetSession()
+
+        if (!useSimulation && ::obdPoller.isInitialized) {
+            obdPoller.start()
+            jsonlJob?.cancel()
+            jsonlJob = scope.launch {
+                obdPoller.samples.collect { sample ->
+                    if (_recordingFlow.value) jsonlLogger.append(LogSchema.obd(sample))
+                }
+            }
+            raceBoxJob?.cancel()
+            raceBoxJob = scope.launch {
+                raceBox.fixes.collect { fix ->
+                    if (fix == null) return@collect
+                    trackManager.onGpsUpdate(fix.latitude, fix.longitude)
+                    if (_recordingFlow.value) jsonlLogger.append(LogSchema.gnss(fix))
+                }
+            }
+        }
+
+        // Événements de tour (les secteurs sont déjà dans TelemetryData / lapHistory)
+        jsonlLapJob?.cancel()
+        jsonlLapJob = scope.launch {
+            var lastLap = 0
+            trackManager.state.collect { st ->
+                val newest = st.lapHistory.maxByOrNull { it.lapNumber }
+                if (newest != null && newest.lapNumber > lastLap && _recordingFlow.value) {
+                    lastLap = newest.lapNumber
+                    jsonlLogger.append(
+                        LogSchema.lap(
+                            newest,
+                            System.currentTimeMillis(),
+                            SystemClock.elapsedRealtime() - sessionStartElapsedMs
+                        )
+                    )
+                }
+            }
+        }
+
         acquisitionJob = scope.launch {
             while (isActive) {
                 if (scanPaused) {
@@ -393,14 +517,22 @@ class TelemetryService : Service() {
             }
         }
         if (!useSimulation && hasLocationPermission()) {
-            startLocationUpdates()
+            gpsPollJob = scope.launch { pollGpsForTrackManager() }
         }
     }
 
     private fun stopAcquisition() {
         acquisitionJob?.cancel()
         acquisitionJob = null
-        stopLocationUpdates()
+        gpsPollJob?.cancel()
+        gpsPollJob = null
+        jsonlJob?.cancel()
+        jsonlJob = null
+        jsonlLapJob?.cancel()
+        jsonlLapJob = null
+        raceBoxJob?.cancel()
+        raceBoxJob = null
+        if (::obdPoller.isInitialized) obdPoller.stop()
         stopRecording()
     }
 
@@ -409,42 +541,50 @@ class TelemetryService : Service() {
             PackageManager.PERMISSION_GRANTED
 
     /**
-     * Abonnement GPS haute précision à 10 Hz.
-     *
-     * L'ancienne version interrogeait `getCurrentLocation` toutes les 1,5 s en
-     * précision "balanced" : à 130 km/h, deux points étaient espacés d'environ
-     * 54 m, ce qui rendait le chrono faux d'au moins ±1,5 s et faisait sauter
-     * les lignes de secteur.
+     * Une requête GPS toutes les 1,5 s (pas toutes les 200 ms) pour éviter que la puce
+     * s’allume/s’éteigne en permanence. En mode démo, le GPS réel n’est pas utilisé.
      */
-    private fun startLocationUpdates() {
-        if (locationUpdatesStarted) return
-        val request = LocationRequest.Builder(
-            Priority.PRIORITY_HIGH_ACCURACY,
-            GPS_UPDATE_INTERVAL_MS
-        )
-            .setMinUpdateIntervalMillis(GPS_UPDATE_INTERVAL_MS)
-            .setMinUpdateDistanceMeters(0f)
-            .build()
-        try {
-            fusedLocationClient.requestLocationUpdates(
-                request,
-                locationCallback,
-                Looper.getMainLooper()
-            )
-            locationUpdatesStarted = true
-        } catch (_: SecurityException) {
-            locationUpdatesStarted = false
+    private suspend fun pollGpsForTrackManager() {
+        while (scope.coroutineContext.isActive && !useSimulation) {
+            if (!hasLocationPermission()) {
+                delay(GPS_POLL_INTERVAL_MS)
+                continue
+            }
+            try {
+                val token = CancellationTokenSource()
+                val location = fusedLocationClient.getCurrentLocation(
+                    Priority.PRIORITY_BALANCED_POWER_ACCURACY,
+                    token.token
+                ).awaitOrNull()
+                location?.let {
+                    lastLatitude = it.latitude
+                    lastLongitude = it.longitude
+                    trackManager.onGpsUpdate(it.latitude, it.longitude)
+                    if (_recordingFlow.value) {
+                        jsonlLogger.append(
+                            LogSchema.gnss(
+                                GnssFix(
+                                    epochMs = System.currentTimeMillis(),
+                                    elapsedMs = SystemClock.elapsedRealtime() - sessionStartElapsedMs,
+                                    latitude = it.latitude,
+                                    longitude = it.longitude,
+                                    altitudeMslM = it.altitude.toFloat(),
+                                    speedKmh = it.speed * 3.6f,
+                                    headingDeg = it.bearing,
+                                    accuracyM = if (it.hasAccuracy()) it.accuracy else 0f,
+                                    satellites = 0,
+                                    fixOk = true,
+                                    source = GnssSourceKind.PHONE_GPS
+                                )
+                            )
+                        )
+                    }
+                }
+            } catch (_: SecurityException) {
+                break
+            }
+            delay(GPS_POLL_INTERVAL_MS)
         }
-    }
-
-    private fun stopLocationUpdates() {
-        if (!locationUpdatesStarted) return
-        try {
-            fusedLocationClient.removeLocationUpdates(locationCallback)
-        } catch (_: SecurityException) {
-            // Permission révoquée entre-temps : il n'y a plus rien à arrêter.
-        }
-        locationUpdatesStarted = false
     }
 
     private suspend fun prepareObdSession() {
@@ -462,6 +602,13 @@ class TelemetryService : Service() {
             delay(400)
             obdConnector.bindDeviceAddress(address!!)
             obdConnector.connect()
+        }
+        // Poller priorisé : toutes les métriques utiles sont actives en logging.
+        if (obdConfigured) {
+            val metrics = ObdAlpinePidCatalog.allMetricKeys()
+            obdPoller = ObdPriorityPoller(obdConnector, scope)
+            obdPoller.configure(metrics, metrics)
+            obdPoller.startSession()
         }
     }
 
@@ -485,7 +632,11 @@ class TelemetryService : Service() {
     private suspend fun readFromObdAndGps(): TelemetryData {
         val track = trackManager.state.value
         val prev = _telemetryFlow.value
-        val obd: ObdSnapshot = obdPidReader.poll()
+        val obd: ObdSnapshot = if (::obdPoller.isInitialized && obdPoller.isRunning()) {
+            obdPoller.snapshot.value.values
+        } else {
+            obdPidReader.poll()
+        }
         return prev.copy(
             speedKmh = obd.speedKmh ?: prev.speedKmh,
             rpm = obd.rpm ?: prev.rpm,
@@ -541,12 +692,23 @@ class TelemetryService : Service() {
 
     private fun buildSimulatedSample(): TelemetryData {
         val base = simulatedSample()
-        val position = demoDriver?.step(100L) ?: GeoPoint(base.latitude, base.longitude)
-        trackManager.onGpsUpdate(position.latitude, position.longitude)
+        val now = System.currentTimeMillis()
+        val elapsedMs = if (demoLastTickMs == 0L) 0L else (now - demoLastTickMs).coerceIn(0L, 1_000L)
+        demoLastTickMs = now
+        val geometry = trackManager.currentGeometry()
+        val outline = geometry.circuitOutline
+        val position = if (outline.size >= 2) {
+            demoProgress = (demoProgress + elapsedMs / 102_000.0) % 1.0
+            pointOnOutline(outline, demoProgress)
+        } else {
+            null
+        }
+        if (position != null) {
+            trackManager.onGpsUpdate(position.first, position.second, now)
+        }
         val updatedTrack = trackManager.state.value
         val throttle = 40f + Random.nextFloat() * 60f
-        // Cohérent avec DemoCircuitDriver : 22 m/s ≈ 79 km/h.
-        val speed = 79f
+        val speed = 80f + Random.nextFloat() * 120f
         val turbo = 0.5f + Random.nextFloat() * 1.5f
         val atmo = 1008f + Random.nextFloat() * 12f
         val gear = when {
@@ -605,9 +767,40 @@ class TelemetryService : Service() {
             tpmsFR = 0f,
             tpmsRL = 0f,
             tpmsRR = 0f,
-            latitude = position.latitude,
-            longitude = position.longitude
+            latitude = position?.first ?: base.latitude,
+            longitude = position?.second ?: base.longitude
         )
+    }
+
+    /** Point interpolé le long du tracé (distance réelle, projection équirectangulaire). */
+    private fun pointOnOutline(outline: List<com.gtrack.track.GeoPoint>, fraction: Double): Pair<Double, Double> {
+        if (outline.size < 2) return 0.0 to 0.0
+        val segments = ArrayList<Double>(outline.size - 1)
+        var total = 0.0
+        for (i in 0 until outline.size - 1) {
+            val a = outline[i]
+            val b = outline[i + 1]
+            val lat = Math.toRadians((a.latitude + b.latitude) / 2.0)
+            val dx = (b.longitude - a.longitude) * 111_320.0 * cos(lat)
+            val dy = (b.latitude - a.latitude) * 111_320.0
+            val len = kotlin.math.hypot(dx, dy)
+            segments.add(len)
+            total += len
+        }
+        if (total <= 0.0) return outline.first().latitude to outline.first().longitude
+        var target = ((fraction % 1.0 + 1.0) % 1.0) * total
+        for (i in segments.indices) {
+            if (target <= segments[i]) {
+                val t = if (segments[i] <= 0.0) 0.0 else target / segments[i]
+                val a = outline[i]
+                val b = outline[i + 1]
+                return (a.latitude + (b.latitude - a.latitude) * t) to
+                    (a.longitude + (b.longitude - a.longitude) * t)
+            }
+            target -= segments[i]
+        }
+        val last = outline.last()
+        return last.latitude to last.longitude
     }
 
     private fun createNotificationChannel() {
@@ -626,6 +819,12 @@ class TelemetryService : Service() {
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setOngoing(true)
             .build()
+
+    private suspend fun <T> com.google.android.gms.tasks.Task<T>.awaitOrNull(): T? =
+        suspendCancellableCoroutine { cont ->
+            addOnSuccessListener { cont.resume(it) }
+            addOnFailureListener { cont.resume(null) }
+        }
 }
 
 private fun simulatedSample(): TelemetryData = TelemetryData(

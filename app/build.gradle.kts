@@ -1,19 +1,40 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
+
 android {
     namespace = "com.gtrack"
-    compileSdk = 35
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "com.gtrack"
         minSdk = 29
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        if (keystorePropsFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -23,6 +44,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (keystorePropsFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -33,6 +57,10 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     buildFeatures {
@@ -65,9 +93,12 @@ dependencies {
 
     // Car App Library — base obligatoire
     implementation("androidx.car.app:app:1.7.0")
-    // Android Auto sur téléphone (projected). Pour un build AAOS, remplacer par
-    // androidx.car.app:app-automotive:1.7.0 : les deux artefacts ne se combinent pas.
+    // Android Auto (téléphone + Desktop Head Unit) — necessaire pour le test DHU
     implementation("androidx.car.app:app-projected:1.7.0")
+    // setItemSize (grille 3 colonnes) : 1.8.0-beta01+ si besoin — pas de 1.8.0 stable sur Maven
+    // NE PAS combiner avec app-projected (provoque Manifest merger failed)
+    // Pour tester Android Auto sur téléphone, remplacez app-automotive par :
+    // implementation("androidx.car.app:app-projected:1.7.0")
 
     implementation("com.google.android.gms:play-services-location:21.3.0")
 

@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>G-Track — aperçu des affichages</title>
+<style>
+  :root{
+    --bg:#070a0e; --panel:#0e1319; --line:#202a35; --txt:#e8eef5; --muted:#7d8da0;
+    --red:#ff4136; --amber:#ffb020; --green:#31d0aa; --cyan:#3dd6f5; --violet:#a98bff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:1280px;margin:0 auto;padding:34px 22px 90px}
+  h1{font-size:24px;letter-spacing:.14em;margin:0 0 6px;font-weight:850}
+  h1 span{color:var(--red)}
+  .sub{color:var(--muted);margin:0 0 38px;font-size:13px}
+  section{margin:0 0 54px}
+  .sec-title{display:flex;align-items:center;gap:12px;margin:0 0 16px;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+  .sec-title b{color:var(--txt)}
+  .tag{border:1px solid var(--line);padding:3px 10px;border-radius:20px;font-size:10px;color:var(--muted);letter-spacing:.05em;text-transform:none}
+  .note{color:var(--muted);font-size:12px;margin:-4px 0 18px}
+  .grid{display:grid;gap:14px}
+  .grid-3{grid-template-columns:repeat(3,1fr)}
+  .grid-2{grid-template-columns:repeat(2,1fr)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}
+  .card img{width:100%;display:block;border-radius:8px;background:#0b1015}
+  .cap{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:8px 2px 0;color:var(--muted);font-size:10px;letter-spacing:.1em;text-transform:uppercase}
+  .cap b{color:var(--cyan);font-weight:600}
+  .phone-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  .phone-grid .card img{max-height:560px;object-fit:contain;object-position:top}
+  /* Car screen */
+  .cars{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .car{background:#0b0f14;border:10px solid #1a212a;border-radius:22px;box-shadow:0 24px 60px #000a;overflow:hidden}
+  .car-top{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;color:#8ea0b4;font-size:10px;letter-spacing:.08em;border-bottom:1px solid #1b2530}
+  .car-top .brand{color:#e8eef5;font-weight:800;letter-spacing:.18em}
+  .car-top .brand i{color:var(--red);font-style:normal}
+  .car-body{padding:10px 12px 12px;min-height:290px}
+  .car-page{color:var(--muted);font-size:10px;letter-spacing:.14em;text-transform:uppercase;margin:2px 0 10px}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid #18212b;font-size:12px}
+  .row .k{color:#d9e2ec}
+  .row .v{font-variant-numeric:tabular-nums;font-weight:700;color:#f4f8ff;white-space:nowrap}
+  .row.alert .k,.row.alert .v{color:var(--red)}
+  .row.warn .k,.row.warn .v{color:var(--amber)}
+  .row.good .v{color:var(--green)}
+  .row.violet .v{color:var(--violet)}
+  .row .v small{color:var(--muted);font-weight:500;font-size:10px}
+  .car-bottom{display:flex;justify-content:center;gap:8px;padding:8px 10px 12px;border-top:1px solid #1b2530}
+  .pbtn{flex:1;text-align:center;border:1px solid #26313d;border-radius:8px;padding:7px 4px;font-size:9px;letter-spacing:.1em;color:#8ea0b4}
+  .pbtn.main{border-color:#5c1f1f;color:#ff7a72;background:#ff41360d}
+  .callout{border:1px solid #2c2a55;background:#a98bff0f;border-radius:12px;padding:14px 16px;color:#c9d3df;font-size:12px;margin-top:16px}
+  .callout b{color:var(--violet)}
+  .legend{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0 18px;font-size:11px;color:var(--muted)}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+  @media(max-width:900px){
+    .grid-3,.cars{grid-template-columns:1fr}
+    .phone-grid{grid-template-columns:repeat(2,1fr)}
+  }
+  @media(max-width:560px){.phone-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>G<span>-</span>TRACK <span style="color:var(--muted);font-weight:500">/ APERÇU DES AFFICHAGES</span></h1>
+  <p class="sub">Ce que tu auras sur le téléphone / Android Automotive, et ce que Android Auto affichera réellement dans la voiture.</p>
+
+  <section>
+    <div class="sec-title"><b>01</b> Téléphone & Android Automotive <span class="tag">rendu graphique complet</span></div>
+    <p class="note">Ces images sont les captures réelles de l'application (émulateur). C'est le rendu que tu as quand tu utilises l'app sur le téléphone en paysage, ou sur un autoradio Android Automotive OS.</p>
+    <div class="grid grid-3">
+      <div class="card"><img src="screenshots/aa_pilotage.png" alt="Page Pilotage"><div class="cap"><span>Android Auto · page 1</span><b>Pilotage</b></div></div>
+      <div class="card"><img src="screenshots/aa_pneus.png" alt="Page Températures et pneus"><div class="cap"><span>Android Auto · page 2</span><b>Pneus & températures</b></div></div>
+      <div class="card"><img src="screenshots/aa_chrono.png" alt="Page Circuit et chrono"><div class="cap"><span>Android Auto · page 3</span><b>Circuit & chrono</b></div></div>
+    </div>
+    <div style="height:14px"></div>
+    <div class="phone-grid">
+      <div class="card"><img src="screenshots/phone_dashboard.png" alt="Tableau de bord téléphone"><div class="cap"><span>Téléphone</span><b>Tableau de bord</b></div></div>
+      <div class="card"><img src="screenshots/phone_chrono.png" alt="Circuit et chrono téléphone"><div class="cap"><span>Téléphone</span><b>Circuit & chrono</b></div></div>
+      <div class="card"><img src="screenshots/phone_config.png" alt="Configuration"><div class="cap"><span>Téléphone</span><b>Configuration</b></div></div>
+      <div class="card"><img src="screenshots/phone_summary.png" alt="Résumé de session"><div class="cap"><span>Téléphone</span><b>Résumé de session</b></div></div>
+    </div>
+    <div class="callout"><b>À retenir :</b> c'est le seul mode qui affiche les jauges graphiques, la carte du circuit et le widget 4 pneus dans la voiture. Il suffit de fixer le téléphone en paysage.</div>
+  </section>
+
+  <section>
+    <div class="sec-title"><b>02</b> Android Auto — écran de la voiture <span class="tag">rendu template (simulation)</span></div>
+    <p class="note">Android Auto n'autorise pas le rendu graphique libre. Une fois l'app installée depuis le Play Store, la voiture affichera ces pages sous forme de lignes de valeurs et d'alertes. Voici une simulation fidèle du template <code>PaneTemplate</code> utilisé par l'app.</p>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--red)"></i> alerte</span>
+      <span><i class="dot" style="background:var(--amber)"></i> attention</span>
+      <span><i class="dot" style="background:var(--green)"></i> plus rapide</span>
+      <span><i class="dot" style="background:var(--violet)"></i> meilleur / optimal</span>
+    </div>
+    <div class="cars">
+
+      <div class="car">
+        <div class="car-top"><span class="brand">G<i>-</i>TRACK</span><span>PILOTAGE (1/3)</span><span>‹ ›</span></div>
+        <div class="car-body">
+          <div class="car-page">Pilotage</div>
+          <div class="row"><span class="k">Vitesse</span><span class="v">148 <small>km/h</small></span></div>
+          <div class="row"><span class="k">Régime</span><span class="v">6 900 <small>tr/min</small></span></div>
+          <div class="row"><span class="k">Pression huile</span><span class="v">3.8 <small>bar</small></span></div>
+          <div class="row"><span class="k">Papillon</span><span class="v">87 <small>%</small></span></div>
+          <div class="row"><span class="k">Pression freins</span><span class="v">24 <small>bar</small></span></div>
+          <div class="row good"><span class="k">Delta</span><span class="v">−0.32</span></div>
+        </div>
+        <div class="car-bottom"><div class="pbtn">PRÉCÉDENT</div><div class="pbtn">SUIVANT</div><div class="pbtn main">TOP SYNCHRO</div></div>
+      </div>
+
+      <div class="car">
+        <div class="car-top"><span class="brand">G<i>-</i>TRACK</span><span>TEMPÉRATURES (2/3)</span><span>‹ ›</span></div>
+        <div class="car-body">
+          <div class="car-page">Températures & pneus</div>
+          <div class="row alert"><span class="k">Huile moteur</span><span class="v">118 <small>°C</small></span></div>
+          <div class="row warn"><span class="k">Huile boîte</span><span class="v">112 <small>°C</small></span></div>
+          <div class="row"><span class="k">LdR</span><span class="v">98 <small>°C</small></span></div>
+          <div class="row warn"><span class="k">Pneus · 4 roues</span><span class="v">2.42 / 2.38 · 2.24 / 2.26 <small>bar</small></span></div>
+          <div class="row warn"><span class="k">Temp. pneu max</span><span class="v">88 <small>°C</small></span></div>
+        </div>
+        <div class="car-bottom"><div class="pbtn">PRÉCÉDENT</div><div class="pbtn">SUIVANT</div><div class="pbtn main">TOP SYNCHRO</div></div>
+      </div>
+
+      <div class="car">
+        <div class="car-top"><span class="brand">G<i>-</i>TRACK</span><span>CIRCUIT & CHRONO (3/3)</span><span>‹ ›</span></div>
+        <div class="car-body">
+          <div class="car-page">Circuit & chrono</div>
+          <div class="row"><span class="k">Tour en cours</span><span class="v">1:42.38</span></div>
+          <div class="row"><span class="k">Tour</span><span class="v">07 / 24</span></div>
+          <div class="row"><span class="k">Meilleur tour</span><span class="v">1:42.38</span></div>
+          <div class="row violet"><span class="k">Optimal théorique</span><span class="v">1:40.91</span></div>
+          <div class="row"><span class="k">Secteurs</span><span class="v">34.12 · 41.08 · 27.18</span></div>
+          <div class="row good"><span class="k">Δ / meilleur</span><span class="v">−1.47</span></div>
+        </div>
+        <div class="car-bottom"><div class="pbtn">PRÉCÉDENT</div><div class="pbtn">SUIVANT</div><div class="pbtn main">TOP SYNCHRO</div></div>
+      </div>
+
+    </div>
+    <div class="callout"><b>Important :</b> ces trois écrans sont une simulation du rendu Android Auto. Le rendu exact dépend de la voiture, mais le principe est celui-là : des lignes de texte et des couleurs d'alerte, pas les jauges graphiques du mockup. C'est une limitation d'Android Auto, pas de l'app.</div>
+  </section>
+
+  <section>
+    <div class="sec-title"><b>03</b> Configuration des widgets <span class="tag">choix + ordre</span></div>
+    <p class="note">Sur le téléphone, chaque page Android Auto se configure : ✎ pour changer un widget, ↑ ↓ pour changer l'ordre, RÉINITIALISER pour revenir au mockup.</p>
+    <div class="grid grid-2">
+      <div class="card"><img src="screenshots/phone_config.png" alt="Éditeur de widgets"><div class="cap"><span>Configuration</span><b>Éditeur de pages</b></div></div>
+      <div class="card"><img src="screenshots/widget_picker.png" alt="Sélecteur de widgets"><div class="cap"><span>Configuration</span><b>Choix du widget</b></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-title"><b>04</b> Ce qu'il faut retenir</div>
+    <div class="grid grid-2">
+      <div class="card" style="padding:16px">
+        <div class="cap" style="margin:0 0 10px"><span>Téléphone / Android Automotive</span><b>recommandé pour le rendu</b></div>
+        <p style="margin:0;color:var(--muted);font-size:12px">Jauges, carte, pneus, chrono : tout est affiché. Aucun blocage Android Auto. Idéal sur un support téléphone en paysage.</p>
+      </div>
+      <div class="card" style="padding:16px">
+        <div class="cap" style="margin:0 0 10px"><span>Android Auto</span><b>installation Play requise</b></div>
+        <p style="margin:0;color:var(--muted);font-size:12px">L'app apparaît dans le lanceur de la voiture après installation depuis le Play Store (Internal App Sharing). L'écran affiche les templates, pas le graphique complet.</p>
+      </div>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

@@ -100,7 +100,7 @@ class ObdBluetoothConnector(
     }
 
     override suspend fun sendCommand(command: String): String? = commandMutex.withLock {
-        val cmd = command.trimEnd('\r', '\n') + "\r"
+        val cmd = elmCommandLine(command)
         ObdDebugLog.logTx(cmd)
         withContext(Dispatchers.IO) {
             val out = outputStream ?: return@withContext null

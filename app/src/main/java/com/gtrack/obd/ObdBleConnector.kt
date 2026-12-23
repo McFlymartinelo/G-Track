@@ -72,6 +72,9 @@ class ObdBleConnector(
 
     companion object {
 
+        /** Attente max d'une réponse en retard ; reste sous le timeout du poller (350 ms). */
+        private const val LATE_PROMPT_TIMEOUT_MS = 250L
+
         private val INIT_COMMANDS = listOf("ATZ", "ATE0", "ATL0", "ATH0", "ATS0", "ATSP0")
 
         private val CLIENT_CONFIG = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
@@ -136,7 +139,14 @@ class ObdBleConnector(
 
     private var servicesReady = false
 
-    private var elmReady = false
+    @Volatile private var elmReady = false
+
+    /** Une commande a été envoyée et son invite « > » n'est pas encore arrivée. */
+    private var promptPending = false
+
+    override val isReady: Boolean
+        get() = servicesReady && elmReady &&
+            _connectionState.value == ObdConnectionState.CONNECTED
 
     private var pendingWrite: CompletableDeferred<Int>? = null
 
@@ -270,13 +280,20 @@ class ObdBleConnector(
 
         val write = writeChar ?: return@withLock null
 
+        // Une réponse en retard serait prise pour celle de la commande suivante.
+        if (promptPending) waitForPrompt(LATE_PROMPT_TIMEOUT_MS)
+
         responseBuffer.clear()
 
-        val payload = command.toByteArray(Charsets.US_ASCII)
+        promptPending = true
+
+        val payload = elmCommandLine(command).toByteArray(Charsets.US_ASCII)
 
         val written = writeGattWithRetry(g, write, payload)
 
         if (!written) {
+
+            promptPending = false
 
             ObdDebugLog.logRx("échec écriture GATT")
 
@@ -294,26 +311,21 @@ class ObdBleConnector(
 
 
 
+    /** L'ELM327 termine chaque réponse par « > » : c'est le seul marqueur de fin fiable. */
     private suspend fun waitForElmResponse(timeoutMs: Long): String? {
-
-        val start = System.currentTimeMillis()
-
-        while (System.currentTimeMillis() - start < timeoutMs) {
-
-            val text = responseBuffer.toString()
-
-            if (text.contains(">") || text.contains("OK") || text.contains("ELM") || text.contains("NO DATA")) {
-
-                return text.trim()
-
-            }
-
-            delay(40)
-
-        }
-
+        waitForPrompt(timeoutMs)
         return responseBuffer.toString().trim().takeIf { it.isNotEmpty() }
+    }
 
+    private suspend fun waitForPrompt(timeoutMs: Long) {
+        val start = System.currentTimeMillis()
+        while (System.currentTimeMillis() - start < timeoutMs) {
+            if (responseBuffer.contains(">")) {
+                promptPending = false
+                return
+            }
+            delay(20)
+        }
     }
 
 
@@ -328,7 +340,7 @@ class ObdBleConnector(
 
         for (cmd in INIT_COMMANDS) {
 
-            val response = sendCommand("$cmd\r")
+            val response = sendCommand(cmd)
 
             if (!response.isNullOrBlank()) initOk = true
 
@@ -917,6 +929,8 @@ class ObdBleConnector(
         servicesReady = false
 
         elmReady = false
+
+        promptPending = false
 
         mtuRequested = false
 

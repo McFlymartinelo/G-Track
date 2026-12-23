@@ -64,6 +64,8 @@ enum class WidgetType(
     EXT_TEMP("ext_temp", R.string.widget_ext_temp, "°C", -20f, 70f, 1, WidgetCategory.TEMPERATURE, value = { it.extTempC }),
     EGT("egt", R.string.widget_egt, "°C", 0f, 800f, 0, WidgetCategory.TEMPERATURE, value = { it.egtC }),
     GEARBOX_OIL_TEMP("gearbox_oil_temp", R.string.widget_gearbox_oil_temp, "°C", 20f, 150f, 0, WidgetCategory.TEMPERATURE, value = { it.gearboxOilTempC }),
+    /** Vue compacte des 4 pneus (pressions) — 1 widget, plus de place dans la grille. */
+    TIRE_QUICK("tire_quick", R.string.widget_tire_monitor, "bar", 0f, 2.5f, 2, WidgetCategory.PNEU, value = { it.tirePressureFLBar }),
     TIRE_MONITOR("tire_monitor", R.string.widget_tire_monitor, "bar", 0f, 2.5f, 2, WidgetCategory.PNEU, value = { it.tirePressureFLBar }),
     TIRE_WHEEL_FL("tire_wheel_fl", R.string.widget_tire_wheel_fl, "bar", 0f, 2.5f, 2, WidgetCategory.PNEU, value = { it.tirePressureFLBar }),
     TIRE_WHEEL_FR("tire_wheel_fr", R.string.widget_tire_wheel_fr, "bar", 0f, 2.5f, 2, WidgetCategory.PNEU, value = { it.tirePressureFRBar }),
@@ -147,6 +149,10 @@ fun WidgetType.formatValue(data: TelemetryData): String = when (this) {
     WidgetType.GEAR_PRE -> gearLabel(data.gearPre)
     WidgetType.TPMS_FL, WidgetType.TPMS_FR, WidgetType.TPMS_RL, WidgetType.TPMS_RR ->
         tpmsLabel(value(data))
+    WidgetType.TIRE_QUICK -> {
+        fun bar(v: Float) = if (v <= 0f) "--" else "%.2f".format(v)
+        "AV ${bar(data.tirePressureFLBar)}/${bar(data.tirePressureFRBar)} · AR ${bar(data.tirePressureRLBar)}/${bar(data.tirePressureRRBar)}"
+    }
     WidgetType.TIRE_MONITOR, WidgetType.TIRE_WHEEL_FL, WidgetType.TIRE_WHEEL_FR,
     WidgetType.TIRE_WHEEL_RL, WidgetType.TIRE_WHEEL_RR,
     WidgetType.TIRE_PRESS_FL, WidgetType.TIRE_PRESS_FR,

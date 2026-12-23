@@ -46,6 +46,7 @@ class TrackManager(
     private var sessionBestLapNumber: Int? = null
     private var ghost: GhostLap? = null
     private var inLap = false
+    private var dayLaps = 0
 
     fun onGpsUpdate(latitude: Double, longitude: Double, nowMs: Long = System.currentTimeMillis()) {
         val current = GeoPoint(latitude, longitude)
@@ -76,14 +77,17 @@ class TrackManager(
             if (lapTime < MIN_LAP_MS) return
 
             val finalSector = nowMs - sectorStartMs
-            if (finalSector > 0) {
+            // Si S1 ou S2 a été manquée, ce temps couvre plusieurs secteurs : on l'ignore.
+            if (finalSector > 0 && _state.value.sectorIndex == 2) {
                 currentLapSectorMs[2] = finalSector
+                if (finalSector < sessionBestSectorMs[2]) sessionBestSectorMs[2] = finalSector
                 recordSectorFlag(2, finalSector)
             }
             finalizeLap(lapTime, _state.value.lapCount.coerceAtLeast(1))
         }
 
         inLap = true
+        dayLaps += 1
         lapStartMs = nowMs
         sectorStartMs = nowMs
         currentLapSectorMs.fill(0L)
@@ -92,6 +96,9 @@ class TrackManager(
             currentSectorMs = 0L,
             sectorIndex = 0,
             lapCount = _state.value.lapCount + 1,
+            dayLapCount = dayLaps,
+            currentSectorTimesMs = currentLapSectorMs.toList(),
+            bestSectorTimesMs = bestSectorsForUi(),
             sectorFaster = listOf(null, null, null),
             sectorFasterThanBest = null
         )
@@ -111,10 +118,16 @@ class TrackManager(
         sectorStartMs = nowMs
         _state.value = _state.value.copy(
             sectorIndex = nextSector.coerceIn(0, 2),
-            currentSectorMs = 0L
+            currentSectorMs = 0L,
+            currentSectorTimesMs = currentLapSectorMs.toList(),
+            bestSectorTimesMs = bestSectorsForUi()
         )
         updateDelta(nowMs)
     }
+
+    /** Meilleurs secteurs de la session, 0 = inconnu. Leur somme est le tour optimal théorique. */
+    private fun bestSectorsForUi(): List<Long> =
+        sessionBestSectorMs.map { if (it == Long.MAX_VALUE) 0L else it }
 
     private fun recordSectorFlag(sectorIndex: Int, sectorTimeMs: Long) {
         val ghostSector = ghost?.sectorTime(sectorIndex) ?: 0L
@@ -150,9 +163,9 @@ class TrackManager(
             isSessionBest = isNewBest
         )
         val history = (_state.value.lapHistory + newRecord)
-            .takeLast(3)
-            .map { it.copy(isSessionBest = it.lapNumber == sessionBestLapNumber) }
             .sortedByDescending { it.lapNumber }
+            .take(3)
+            .map { it.copy(isSessionBest = it.lapNumber == sessionBestLapNumber) }
 
         _state.value = _state.value.copy(
             bestLapMs = sessionBestLapMs,
@@ -197,6 +210,7 @@ class TrackManager(
     fun resetSession() {
         previousPosition = null
         inLap = false
+        dayLaps = 0
         sessionBestSectorMs.fill(Long.MAX_VALUE)
         currentLapSectorMs.fill(0L)
         sessionBestLapMs = null
