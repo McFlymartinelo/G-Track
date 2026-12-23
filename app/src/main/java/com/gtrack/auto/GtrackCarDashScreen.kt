@@ -1,86 +1,157 @@
 package com.gtrack.auto
 
 import android.content.Intent
+import androidx.annotation.DrawableRes
+import androidx.car.app.AppManager
 import androidx.car.app.CarContext
+import androidx.car.app.CarToast
 import androidx.car.app.Screen
+import androidx.car.app.model.Action
+import androidx.car.app.model.ActionStrip
+import androidx.car.app.model.CarIcon
 import androidx.car.app.model.OnClickListener
 import androidx.car.app.model.Template
+import androidx.car.app.navigation.model.NavigationTemplate
+import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import com.gtrack.obd.ObdPollSnapshot
+import com.gtrack.R
+import com.gtrack.diagnostic.DiagnosticLog
+import com.gtrack.obd.ObdSettingsStore
 import com.gtrack.telemetry.TelemetryService
-import com.gtrack.track.TrackState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Écran Android Auto correspondant aux mockups `docs/mockups/index.html` :
- * 2 pages de 6 widgets, alertes visuelles, bouton Top Synchro.
+ * Écran Android Auto : jauges dessinées dans la surface, boutons fournis par la voiture.
  *
- * Le rafraîchissement est limité à 1 Hz ([sample]) et découplé de l'enregistrement.
+ * Si la voiture refuse la surface, ou sur demande, on bascule sur les pages en texte.
+ * Usage privé uniquement : cette surface est normalement réservée aux cartes.
  */
 class GtrackCarDashScreen(carContext: CarContext) : Screen(carContext) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val factory = GtrackDashboardTemplate(carContext)
+    private val textPages = GtrackDashboardTemplate(carContext)
+    private var textMode = false
+    private var shownState: List<Boolean>? = null
 
-    private var telemetry = TelemetryService.createDemoSample()
-    private var poll: ObdPollSnapshot? = ObdPollSnapshot()
-    private var track = TrackState()
-    private var pageIndex = 0
+    private val gauges = CarGaugeSurface(
+        carContext = carContext,
+        onEdgeTap = { changePage(it) },
+        onFailure = { useTextMode(true) }
+    )
 
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onCreate(owner: LifecycleOwner) {
-                scope.launch {
-                    while (true) {
-                        val service = TelemetryService.getInstance()
-                        if (service == null) {
-                            kotlinx.coroutines.delay(400)
-                            continue
-                        }
-                        service.telemetryFlow.sample(1_000L).collect { sample ->
-                            telemetry = sample
-                            poll = service.obdPollSnapshot()
-                            track = service.trackState.value
-                            invalidate()
-                        }
-                    }
+                try {
+                    carContext.getCarService(AppManager::class.java).setSurfaceCallback(gauges)
+                } catch (error: Exception) {
+                    DiagnosticLog.error("AUTO", "Surface refusée par la voiture", error)
+                    useTextMode(true)
                 }
+                scope.launch { refreshLoop() }
             }
 
             override fun onDestroy(owner: LifecycleOwner) {
                 scope.cancel()
+                gauges.release()
             }
         })
     }
 
+    /** Les jauges se redessinent seules ; seul un changement de bouton renvoie un écran. */
+    private suspend fun refreshLoop() {
+        while (true) {
+            val state = listOf(sessionActive(), recording())
+            if (textMode || state != shownState) invalidate()
+            delay(1_000)
+        }
+    }
+
     override fun onGetTemplate(): Template {
+        shownState = listOf(sessionActive(), recording())
+        return if (textMode) textTemplate() else gaugeTemplate()
+    }
+
+    private fun gaugeTemplate(): Template = NavigationTemplate.Builder()
+        .setActionStrip(
+            ActionStrip.Builder()
+                .addAction(icon(R.drawable.ic_car_prev) { changePage(-1) })
+                .addAction(icon(R.drawable.ic_car_next) { changePage(1) })
+                .addAction(
+                    when {
+                        !sessionActive() -> icon(R.drawable.ic_car_play) { startSession() }
+                        recording() -> icon(R.drawable.ic_car_stop) { toggleRecording() }
+                        else -> icon(R.drawable.ic_car_record) { toggleRecording() }
+                    }
+                )
+                .addAction(icon(R.drawable.ic_car_text) { useTextMode(true) })
+                .build()
+        )
+        .build()
+
+    private fun textTemplate(): Template {
         val service = TelemetryService.getInstance()
-        val page = DashPage.entries[pageIndex.coerceIn(0, DashPage.entries.lastIndex)]
-        return factory.build(
-            page = page,
-            data = telemetry,
-            poll = poll,
-            onPrev = OnClickListener {
-                pageIndex = (pageIndex - 1 + DashPage.entries.size) % DashPage.entries.size
-                invalidate()
-            },
-            onNext = OnClickListener {
-                pageIndex = (pageIndex + 1) % DashPage.entries.size
-                invalidate()
-            },
-            syncAction = OnClickListener { service?.markTopSynchro() },
-            track = track
+        return textPages.build(
+            page = DashPage.entries[gauges.pageIndex],
+            data = service?.telemetryFlow?.value ?: TelemetryService.createIdleSample(),
+            poll = service?.obdPollSnapshot(),
+            onNext = { changePage(1) },
+            onGauges = { useTextMode(false) },
+            track = service?.trackState?.value ?: com.gtrack.track.TrackState()
         )
     }
 
-    companion object {
-        /** Intent utilisable depuis le téléphone pour ouvrir directement le tableau de bord AA. */
-        fun launchIntent(): Intent = Intent(CarContext.ACTION_NAVIGATE)
+    private fun icon(@DrawableRes id: Int, onClick: OnClickListener): Action = Action.Builder()
+        .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, id)).build())
+        .setOnClickListener(onClick)
+        .build()
+
+    private fun changePage(delta: Int) {
+        val count = DashPage.entries.size
+        gauges.pageIndex = (gauges.pageIndex + delta + count) % count
+        if (textMode) invalidate()
     }
+
+    private fun useTextMode(enabled: Boolean) {
+        DiagnosticLog.log("AUTO", if (enabled) "Passage en mode texte" else "Retour aux jauges")
+        textMode = enabled
+        invalidate()
+    }
+
+    private fun sessionActive(): Boolean = TelemetryService.getInstance() != null
+
+    private fun recording(): Boolean = TelemetryService.getInstance()?.isRecording() == true
+
+    private fun toggleRecording() {
+        TelemetryService.getInstance()?.toggleRecording()
+        invalidate()
+    }
+
+    /** Session réelle si un boîtier est configuré ; jamais la démo, qui tromperait le conducteur. */
+    private fun startSession() {
+        scope.launch {
+            if (ObdSettingsStore(carContext.applicationContext).getDeviceAddress() == null) {
+                toast("Choisis d'abord le boîtier OBD sur le téléphone")
+                return@launch
+            }
+            try {
+                carContext.startForegroundService(
+                    Intent(carContext, TelemetryService::class.java)
+                        .setAction(TelemetryService.ACTION_START)
+                )
+            } catch (error: Exception) {
+                DiagnosticLog.error("AUTO", "Démarrage de session refusé", error)
+                toast("Démarre la session depuis le téléphone")
+            }
+        }
+    }
+
+    private fun toast(message: String) =
+        CarToast.makeText(carContext, message, CarToast.LENGTH_LONG).show()
 }

@@ -1,6 +1,7 @@
 package com.gtrack.obd
 
 import android.os.SystemClock
+import com.gtrack.diagnostic.DiagnosticLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -24,7 +25,7 @@ data class ObdPollConfig(
     /** Période minimale d'un cycle. Les commandes ELM327 prennent ~30-80 ms chacune. */
     val cyclePeriodMs: Long = 1_000L,
     /** Timeout par commande (évite qu'un PID muet bloque la boucle). */
-    val commandTimeoutMs: Long = 350L,
+    val commandTimeoutMs: Long = 1_000L,
     /** Première requête : l'ELM327 cherche le protocole CAN (« SEARCHING… »), c'est plus long. */
     val startupTimeoutMs: Long = 5_000L,
     /** Échecs consécutifs avant de blacklister un PID pour la session. */
@@ -32,7 +33,7 @@ data class ObdPollConfig(
     /** Âge minimal d'une valeur « ancienne » ; allongé pour les tiers lus moins souvent. */
     val staleAfterMs: Long = 3_000L,
     /** 0 = jamais de retry ; ex. 60 pour retenter les PIDs blacklistés chaque minute. */
-    val retryDisabledEveryCycles: Int = 0,
+    val retryDisabledEveryCycles: Int = 60,
     /** Taille du buffer d'échantillons pour l'enregistrement (DROP_OLDEST). */
     val sampleBufferSize: Int = 512
 )
@@ -139,6 +140,7 @@ class ObdPriorityPoller(
     fun start() {
         if (running) return
         running = true
+        currentHeader = null // un scan a pu changer le header entre-temps
         if (sessionStartElapsedMs == 0L) startSession()
         job = scope.launch {
             var cycle = 1
@@ -229,6 +231,7 @@ class ObdPriorityPoller(
                     registerFailure(query, key)
                 }
 
+                DiagnosticLog.recordPid(header, command, response, ok = bytes != null && bytes.isNotEmpty())
                 _samples.tryEmit(
                     ObdPollSample(
                         epochMs = System.currentTimeMillis(),
@@ -335,6 +338,9 @@ class ObdPriorityPoller(
             currentHeader = null
             return false
         }
+        // Par défaut l'ELM327 n'écoute que 7E8-7EF : les réponses des pneus (765) ou de la
+        // direction (760) seraient ignorées. Un clone qui refuse ATCRA répond « ? », sans effet.
+        ObdAlpinePidCatalog.responseAddress(header)?.let { safeSend("ATCRA$it") }
         currentHeader = header
         headerSwitchCount++
         return true

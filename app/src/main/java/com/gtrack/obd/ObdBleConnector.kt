@@ -72,8 +72,8 @@ class ObdBleConnector(
 
     companion object {
 
-        /** Attente max d'une réponse en retard ; reste sous le timeout du poller (350 ms). */
-        private const val LATE_PROMPT_TIMEOUT_MS = 250L
+        /** Attente max d'une réponse en retard ; reste sous le timeout du poller (1 s). */
+        private const val LATE_PROMPT_TIMEOUT_MS = 400L
 
         private val INIT_COMMANDS = listOf("ATZ", "ATE0", "ATL0", "ATH0", "ATS0", "ATSP0")
 
@@ -91,27 +91,38 @@ class ObdBleConnector(
 
         )
 
-        private val WRITE_CANDIDATES = listOf(
+        /** Services Bluetooth génériques : jamais une liaison série. */
+        private val GENERIC_SERVICES = setOf("00001800", "00001801", "0000180a", "0000180f")
 
-            "0000fff1-0000-1000-8000-00805f9b34fb",
+        /** Canal d'écriture habituel quand plusieurs canaux conviennent. */
+        private val PREFERRED_WRITE = listOf("0000fff2", "0000ffe1", "6e400002")
 
-            "0000ffe1-0000-1000-8000-00805f9b34fb",
+        /** Canal de réception habituel. */
+        private val PREFERRED_NOTIFY = listOf("0000fff1", "0000ffe1", "6e400003")
 
-            "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
+        private const val WRITABLE = BluetoothGattCharacteristic.PROPERTY_WRITE or
+            BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE
+        private const val NOTIFIABLE = BluetoothGattCharacteristic.PROPERTY_NOTIFY or
+            BluetoothGattCharacteristic.PROPERTY_INDICATE
 
-        )
+        private const val AT_TIMEOUT_MS = 4_000L
+        private const val OBD_TIMEOUT_MS = 10_000L
 
-        private val NOTIFY_CANDIDATES = listOf(
-
-            "0000fff2-0000-1000-8000-00805f9b34fb",
-
-            "0000ffe1-0000-1000-8000-00805f9b34fb",
-
-            "0000ffe2-0000-1000-8000-00805f9b34fb",
-
-            "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
-
-        )
+        /**
+         * Choisit (écriture, réception) d'après ce que chaque canal sait faire. Se fier aux
+         * numéros ne suffit pas : fff1/fff2 sont inversés d'un boîtier à l'autre.
+         */
+        internal fun chooseUart(channels: List<Pair<String, Int>>): Pair<String, String>? {
+            fun pick(mask: Int, preferred: List<String>): String? {
+                val usable = channels.filter { it.second and mask != 0 }.map { it.first }
+                return preferred.firstNotNullOfOrNull { p ->
+                    usable.firstOrNull { it.startsWith(p, ignoreCase = true) }
+                } ?: usable.firstOrNull()
+            }
+            val write = pick(WRITABLE, PREFERRED_WRITE) ?: return null
+            val notify = pick(NOTIFIABLE, PREFERRED_NOTIFY) ?: return null
+            return write to notify
+        }
 
     }
 
@@ -141,11 +152,17 @@ class ObdBleConnector(
 
     @Volatile private var elmReady = false
 
+    /** Protocole de la voiture recherché : le poller peut commencer. */
+    @Volatile private var probed = false
+
+    /** Boîtier sans appairage : inutile de redemander à chaque reconnexion. */
+    private var bondRefused = false
+
     /** Une commande a été envoyée et son invite « > » n'est pas encore arrivée. */
     private var promptPending = false
 
     override val isReady: Boolean
-        get() = servicesReady && elmReady &&
+        get() = servicesReady && elmReady && probed &&
             _connectionState.value == ObdConnectionState.CONNECTED
 
     private var pendingWrite: CompletableDeferred<Int>? = null
@@ -212,14 +229,10 @@ class ObdBleConnector(
 
                 val device = adapter.getRemoteDevice(address)
 
-                if (!ensureBonded(device)) {
-
-                    ObdDebugLog.logInfo("Appairage BLE requis — validez le PIN puis reconnectez")
-
-                    _connectionState.value = ObdConnectionState.ERROR
-
-                    return@withContext
-
+                // Beaucoup de boîtiers BLE n'acceptent aucun appairage : on se connecte quand même.
+                if (!bondRefused && !ensureBonded(device)) {
+                    bondRefused = true
+                    ObdDebugLog.logInfo("Pas d'appairage — tentative de connexion directe")
                 }
 
                 gatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -283,7 +296,7 @@ class ObdBleConnector(
         // Une réponse en retard serait prise pour celle de la commande suivante.
         if (promptPending) waitForPrompt(LATE_PROMPT_TIMEOUT_MS)
 
-        responseBuffer.clear()
+        synchronized(responseBuffer) { responseBuffer.setLength(0) }
 
         promptPending = true
 
@@ -301,7 +314,8 @@ class ObdBleConnector(
 
         }
 
-        val response = waitForElmResponse(4_000L)
+        val isAt = command.trim().startsWith("AT", ignoreCase = true)
+        val response = waitForElmResponse(if (isAt) AT_TIMEOUT_MS else OBD_TIMEOUT_MS)
 
         ObdDebugLog.logRx(response)
 
@@ -314,17 +328,17 @@ class ObdBleConnector(
     /** L'ELM327 termine chaque réponse par « > » : c'est le seul marqueur de fin fiable. */
     private suspend fun waitForElmResponse(timeoutMs: Long): String? {
         waitForPrompt(timeoutMs)
-        return responseBuffer.toString().trim().takeIf { it.isNotEmpty() }
+        return synchronized(responseBuffer) { responseBuffer.toString() }.trim().takeIf { it.isNotEmpty() }
     }
 
     private suspend fun waitForPrompt(timeoutMs: Long) {
         val start = System.currentTimeMillis()
         while (System.currentTimeMillis() - start < timeoutMs) {
-            if (responseBuffer.contains(">")) {
+            if (synchronized(responseBuffer) { responseBuffer.contains(">") }) {
                 promptPending = false
                 return
             }
-            delay(20)
+            delay(5)
         }
     }
 
@@ -333,33 +347,32 @@ class ObdBleConnector(
     @SuppressLint("MissingPermission")
 
     private suspend fun initializeElm() {
-
         delay(350)
-
         var initOk = false
-
         for (cmd in INIT_COMMANDS) {
-
             val response = sendCommand(cmd)
-
             if (!response.isNullOrBlank()) initOk = true
-
-            delay(250)
-
+            delay(100)
         }
-
-        elmReady = initOk
-
-        if (initOk) {
-
-            ObdDebugLog.logInfo("ELM327 initialisé (BLE)")
-
-        } else {
-
-            ObdDebugLog.logInfo("Échec init ELM327 — écritures GATT refusées")
-
+        if (!initOk) {
+            ObdDebugLog.logInfo("Le boîtier ne répond pas aux commandes ELM327")
+            // ERROR et non CONNECTED : le service retentera une connexion complète.
+            withContext(Dispatchers.Main) { disconnectGatt() }
+            _connectionState.value = ObdConnectionState.ERROR
+            return
         }
-
+        elmReady = true
+        ObdDebugLog.logInfo("ELM327 initialisé (BLE), recherche du protocole de la voiture")
+        for (attempt in 1..ELM_PROBE_ATTEMPTS) {
+            if (!elmReady) return
+            if (isVehicleAnswer(sendCommand(ELM_PROTOCOL_PROBE))) {
+                ObdDebugLog.logInfo("La voiture répond")
+                break
+            }
+            ObdDebugLog.logInfo("La voiture ne répond pas ($attempt/$ELM_PROBE_ATTEMPTS) — contact mis ?")
+            delay(ELM_PROBE_PAUSE_MS)
+        }
+        probed = elmReady
     }
 
 
@@ -450,11 +463,15 @@ class ObdBleConnector(
 
                     elmReady = false
 
+                    probed = false
+
                     _connectionState.value = ObdConnectionState.DISCONNECTED
 
                 }
 
             }
+
+            ObdDebugLog.logInfo("BLE état=$newState, code=$status")
 
             if (status != BluetoothGatt.GATT_SUCCESS && newState != BluetoothProfile.STATE_CONNECTED) {
 
@@ -600,7 +617,8 @@ class ObdBleConnector(
 
     private fun appendResponse(bytes: ByteArray) {
 
-        responseBuffer.append(String(bytes, Charsets.US_ASCII))
+        val text = String(bytes, Charsets.US_ASCII)
+        synchronized(responseBuffer) { responseBuffer.append(text) }
 
     }
 
@@ -609,83 +627,29 @@ class ObdBleConnector(
     @SuppressLint("MissingPermission")
 
     private fun resolveUartCharacteristics(gatt: BluetoothGatt): Boolean {
-
-        val services = gatt.services ?: return false
-
-        for (serviceId in SERVICE_CANDIDATES) {
-
-            val service = services.find {
-
-                it.uuid.toString().equals(serviceId, ignoreCase = true)
-
-            } ?: continue
-
-            val write = WRITE_CANDIDATES.firstNotNullOfOrNull { id ->
-
-                service.getCharacteristic(UUID.fromString(id))
-
+        val services = gatt.services.orEmpty()
+            .filter { it.uuid.toString().take(8).lowercase() !in GENERIC_SERVICES }
+            .sortedBy { service ->
+                SERVICE_CANDIDATES.indexOf(service.uuid.toString().lowercase())
+                    .let { if (it < 0) SERVICE_CANDIDATES.size else it }
             }
-
-            val notify = NOTIFY_CANDIDATES.firstNotNullOfOrNull { id ->
-
-                service.getCharacteristic(UUID.fromString(id))
-
-            } ?: write
-
-            if (write != null && notify != null) {
-
-                writeChar = write
-
-                notifyChar = notify
-
-                ObdDebugLog.logInfo(
-
-                    "GATT UART: write=${write.uuid}, notify=${notify.uuid}, props=0x${write.properties.toString(16)}"
-
-                )
-
-                return true
-
-            }
-
-        }
-
         for (service in services) {
-
-            val chars = service.characteristics ?: continue
-
-            val write = chars.firstOrNull {
-
-                it.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0 ||
-
-                    it.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0
-
-            }
-
-            val notify = chars.firstOrNull {
-
-                it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0 ||
-
-                    it.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0
-
-            }
-
-            if (write != null && notify != null) {
-
-                writeChar = write
-
-                notifyChar = notify
-
-                ObdDebugLog.logInfo("GATT UART (secours): write=${write.uuid}, notify=${notify.uuid}")
-
-                return true
-
-            }
-
+            val channels = service.characteristics.orEmpty()
+            ObdDebugLog.logInfo(
+                "Service BLE ${service.uuid} : " +
+                    channels.joinToString { "${it.uuid.toString().take(8)}=0x${it.properties.toString(16)}" }
+            )
         }
-
+        for (service in services) {
+            val channels = service.characteristics.orEmpty()
+            val (writeId, notifyId) =
+                chooseUart(channels.map { it.uuid.toString() to it.properties }) ?: continue
+            writeChar = channels.first { it.uuid.toString() == writeId }
+            notifyChar = channels.first { it.uuid.toString() == notifyId }
+            ObdDebugLog.logInfo("Liaison BLE : écriture=$writeId, réception=$notifyId")
+            return true
+        }
         return false
-
     }
 
 
@@ -848,7 +812,7 @@ class ObdBleConnector(
 
         val needsCallback = writeType == BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
 
-        if (needsCallback) pendingWrite = CompletableDeferred()
+        pendingWrite = CompletableDeferred()
 
 
 
@@ -876,7 +840,10 @@ class ObdBleConnector(
 
         } else {
 
-            delay(150)
+            // Android prévient dès que la trame est partie ; attendre plus ralentirait tout le cycle.
+            withTimeoutOrNull(150L) { pendingWrite?.await() }
+
+            pendingWrite = null
 
             true
 
@@ -929,6 +896,8 @@ class ObdBleConnector(
         servicesReady = false
 
         elmReady = false
+
+        probed = false
 
         promptPending = false
 

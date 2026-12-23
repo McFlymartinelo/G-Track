@@ -86,6 +86,7 @@
     <string name="obd_clear_selection">Effacer</string>
     <string name="obd_debug_title">Journal ELM327 (debug)</string>
     <string name="obd_debug_hint">TX = commande envoyée, RX = réponse. « NO DATA » = PID non supporté par la voiture ou mauvais profil.</string>
+    <string name="send_diagnostic">Envoyer le diagnostic</string>
     <string name="obd_debug_clear">Effacer</string>
     <string name="obd_scan_pids">Scan 01</string>
     <string name="obd_scan_mode22">Scan 22</string>

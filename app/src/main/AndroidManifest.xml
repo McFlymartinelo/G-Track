@@ -14,6 +14,10 @@
 
 
 
+    <!-- Android Auto : dessin des jauges (usage privé, surface prévue pour les cartes) -->
+    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
+    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
+
     <!-- Bluetooth ELM327 -->
 
     <uses-permission
@@ -217,6 +221,17 @@
 
 
 
+        <!-- Partage du rapport de diagnostic -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <service
 
             android:name=".telemetry.TelemetryService"
@@ -243,7 +258,7 @@
 
                 <action android:name="androidx.car.app.CarAppService" />
 
-                <category android:name="androidx.car.app.category.IOT" />
+                <category android:name="androidx.car.app.category.NAVIGATION" />
 
             </intent-filter>
 

@@ -37,6 +37,7 @@ import com.gtrack.telemetry.TelemetryData
 import com.gtrack.telemetry.TelemetryService
 import com.gtrack.track.TrackState
 import com.gtrack.ui.ObdConnectionOverlay
+import com.gtrack.widgets.WidgetType
 import com.gtrack.ui.automotive.missingTelemetryPermissions
 import com.gtrack.ui.automotive.rememberTelemetryData
 import com.gtrack.ui.automotive.rememberTelemetrySessionFlags
@@ -59,6 +60,7 @@ fun PhoneDriverScreen(
     val context = LocalContext.current
     val settings = rememberGtSettings()
     val telemetry = rememberTelemetryData()
+    val availability = rememberMetricAvailability()
     val track = rememberTrackState()
     val groups = rememberCircuitCatalog()
     val connectionState = rememberObdConnectionState()
@@ -110,6 +112,7 @@ fun PhoneDriverScreen(
         when (page) {
             PhonePage.DASHBOARD -> PhoneDashboardPage(
                 telemetry = telemetry,
+                availability = availability,
                 settings = settings,
                 onChrono = { page = PhonePage.CHRONO },
                 onSettings = { page = PhonePage.CONFIG },
@@ -158,6 +161,10 @@ fun PhoneDriverScreen(
     }
 }
 
+/** « — » tant que la voiture n'a pas fourni la mesure. */
+private fun String.orDash(availability: GtMetricAvailability, type: WidgetType): String =
+    if (availability.isMissing(type)) "—" else this
+
 private fun findCircuit(groups: List<GtCircuitGroup>, settings: GtSettingsState): GtCircuit? {
     val id = settings.circuitId ?: return null
     val layoutId = settings.layoutId
@@ -173,6 +180,7 @@ private fun findCircuit(groups: List<GtCircuitGroup>, settings: GtSettingsState)
 @Composable
 private fun PhoneDashboardPage(
     telemetry: TelemetryData,
+    availability: GtMetricAvailability,
     settings: GtSettingsState,
     onChrono: () -> Unit,
     onSettings: () -> Unit,
@@ -196,20 +204,20 @@ private fun PhoneDashboardPage(
                 }
             )
 
-            SpeedHeroCard(telemetry)
+            SpeedHeroCard(telemetry, availability)
 
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PhoneMetricTile(
                     label = "Huile moteur",
-                    value = "%.0f".format(telemetry.oilTempC),
+                    value = "%.0f".format(telemetry.oilTempC).orDash(availability, WidgetType.OIL_TEMP),
                     unit = " °C",
                     color = tempColor(telemetry.oilTempC, settings.oilTempAlertC - 5f, settings.oilTempAlertC.toFloat()),
                     modifier = Modifier.weight(1f)
                 )
                 PhoneMetricTile(
                     label = "Huile boîte",
-                    value = "%.0f".format(telemetry.gearboxOilTempC),
+                    value = "%.0f".format(telemetry.gearboxOilTempC).orDash(availability, WidgetType.GEARBOX_OIL_TEMP),
                     unit = " °C",
                     color = tempColor(telemetry.gearboxOilTempC, settings.gearsTempAlertC - 15f, settings.gearsTempAlertC.toFloat()),
                     modifier = Modifier.weight(1f)
@@ -226,7 +234,7 @@ private fun PhoneDashboardPage(
                 )
                 PhoneMetricTile(
                     label = "Freins",
-                    value = "%.0f".format(telemetry.brakePressureBar),
+                    value = "%.0f".format(telemetry.brakePressureBar).orDash(availability, WidgetType.BRAKE_PRESSURE),
                     unit = " bar",
                     modifier = Modifier.weight(1f)
                 )
@@ -253,7 +261,7 @@ private fun PhoneDashboardPage(
 }
 
 @Composable
-private fun SpeedHeroCard(data: TelemetryData) {
+private fun SpeedHeroCard(data: TelemetryData, availability: GtMetricAvailability) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -272,7 +280,7 @@ private fun SpeedHeroCard(data: TelemetryData) {
         GtLabel("Vitesse")
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                text = "%.0f".format(data.speedKmh),
+                text = "%.0f".format(data.speedKmh).orDash(availability, WidgetType.SPEED),
                 color = GtColors.White,
                 fontSize = 52.sp,
                 fontWeight = FontWeight(850),
@@ -287,7 +295,7 @@ private fun SpeedHeroCard(data: TelemetryData) {
             )
         }
         GtLabel(
-            "Régime ${"%,d".format(data.rpm).replace(',', ' ')} tr/min",
+            "Régime ${"%,d".format(data.rpm).replace(',', ' ').orDash(availability, WidgetType.RPM)} tr/min",
             modifier = Modifier.padding(top = 6.dp)
         )
     }

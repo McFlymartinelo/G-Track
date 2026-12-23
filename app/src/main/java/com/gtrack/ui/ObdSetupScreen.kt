@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.gtrack.R
+import com.gtrack.diagnostic.DiagnosticReport
 import com.gtrack.obd.ObdBleHelper
 import com.gtrack.obd.ObdBluetoothHelper
 import com.gtrack.obd.ObdConnectionState
@@ -297,7 +298,7 @@ fun ObdSetupScreen(
                 }
             }
 
-            if (sessionRunning && connectionState == ObdConnectionState.CONNECTED) {
+            if (sessionRunning) {
                 item {
                     ObdDebugPanel()
                 }
@@ -474,12 +475,8 @@ fun ObdSetupScreen(
         ) {
             Button(
                 onClick = {
-                    if (selectedAddress == null) {
+                    if (selectedAddress == null && !sessionRunning) {
                         onRequestPermissions()
-                        return@Button
-                    }
-                    if (linkType == ObdLinkType.BLE && !selectedBonded) {
-                        pairingMessage = context.getString(R.string.obd_pairing_required)
                         return@Button
                     }
                     if (sessionRunning) {
@@ -513,8 +510,7 @@ fun ObdSetupScreen(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = selectedAddress != null &&
-                    (linkType != ObdLinkType.BLE || selectedBonded || sessionRunning),
+                enabled = selectedAddress != null || sessionRunning,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (sessionRunning) Color(0xFFC62828) else Color(0xFF2E7D32)
                 )
@@ -523,6 +519,13 @@ fun ObdSetupScreen(
                     if (sessionRunning) stringResource(R.string.stop_session)
                     else stringResource(R.string.start_session)
                 )
+            }
+            Button(
+                onClick = { scope.launch { DiagnosticReport.share(context) } },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37474F))
+            ) {
+                Text(stringResource(R.string.send_diagnostic))
             }
         }
     }

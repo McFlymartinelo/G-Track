@@ -8,12 +8,14 @@ import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.location.Location
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.gtrack.R
+import com.gtrack.diagnostic.DiagnosticLog
 import com.gtrack.BuildConfig
 import com.gtrack.auto.CarWidgetDefaults
 import com.gtrack.obd.ObdConnectionState
@@ -36,9 +38,12 @@ import com.gtrack.obd.ObdSnapshot
 import com.gtrack.track.TrackManager
 import com.gtrack.track.circuit.CircuitCatalogRepository
 import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
-import com.google.android.gms.tasks.CancellationTokenSource
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,8 +56,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
+import kotlinx.coroutines.awaitCancellation
 import kotlin.math.cos
 import kotlin.random.Random
 
@@ -76,8 +80,8 @@ class TelemetryService : Service() {
         private const val OBD_RECONNECT_MIN_MS = 12_000L
         private const val OBD_RECONNECT_MAX_MS = 60_000L
 
-        /** Évite d’activer/désactiver le GPS en boucle (icône qui clignote). */
-        private const val GPS_POLL_INTERVAL_MS = 1_500L
+        /** Cadence demandée ; un téléphone fournit en pratique environ une position par seconde. */
+        private const val GPS_INTERVAL_MS = 200L
 
         fun getInstance(): TelemetryService? = instance
 
@@ -119,7 +123,15 @@ class TelemetryService : Service() {
     }
 
     private val serviceJob = SupervisorJob()
-    private val scope = CoroutineScope(serviceJob + Dispatchers.Default)
+    /** Une erreur dans une tâche est journalisée au lieu de fermer l'application en roulant. */
+    private val scope = CoroutineScope(
+        serviceJob + Dispatchers.Default + CoroutineExceptionHandler { _, error ->
+            DiagnosticLog.error("SERVICE", "Erreur en arrière-plan", error)
+        }
+    )
+
+    /** Survit à l'arrêt du service, pour que les fichiers soient toujours clôturés. */
+    private val closingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _telemetryFlow = MutableStateFlow(simulatedSample())
     val telemetryFlow: StateFlow<TelemetryData> = _telemetryFlow.asStateFlow()
@@ -318,7 +330,7 @@ class TelemetryService : Service() {
     fun stopRecording() {
         if (!_recordingFlow.value) return
         _recordingFlow.value = false
-        scope.launch {
+        closingScope.launch {
             csvLogger.endSession()
             val state = trackManager.state.value
             val theoretical = state.bestSectorTimesMs
@@ -340,11 +352,14 @@ class TelemetryService : Service() {
             return
         }
         scope.launch {
+            val polling = ::obdPoller.isInitialized && obdPoller.isRunning()
+            if (polling) obdPoller.stop() // sinon ses ATSH se mélangent à ceux du scan
             scanPaused = true
             try {
                 com.gtrack.obd.ObdPidScanner.scan(obdConnector, readValues = true)
             } finally {
                 scanPaused = false
+                if (polling) obdPoller.start()
             }
         }
     }
@@ -357,11 +372,14 @@ class TelemetryService : Service() {
         }
         val queries = obdPidReader.getActivePreset().queries
         scope.launch {
+            val polling = ::obdPoller.isInitialized && obdPoller.isRunning()
+            if (polling) obdPoller.stop() // sinon ses ATSH se mélangent à ceux du scan
             scanPaused = true
             try {
                 com.gtrack.obd.ObdPidScanner.scanMode22(obdConnector, queries)
             } finally {
                 scanPaused = false
+                if (polling) obdPoller.start()
             }
         }
     }
@@ -396,6 +414,7 @@ class TelemetryService : Service() {
             _telemetryFlow.value = createIdleSample()
             obdPidReader.reset()
             ObdDebugLog.clear()
+            DiagnosticLog.clearPids()
             ObdDebugLog.logInfo("Démarrage session OBD")
             prepareObdSession()
             startAcquisition()
@@ -408,32 +427,23 @@ class TelemetryService : Service() {
      */
     private fun startTelemetryForeground(demoMode: Boolean): Boolean {
         val notification = buildNotification()
-        val types = foregroundServiceTypes(demoMode)
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(NOTIFICATION_ID, notification, types)
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "startForeground failed (types=$types)", e)
+        // Lancée depuis la voiture, la session peut se voir refuser la position : le Bluetooth seul
+        // suffit alors pour l'OBD.
+        val attempts = listOf(
+            foregroundServiceTypes(demoMode),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        ).distinct()
+        for (types in attempts) {
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(
-                        NOTIFICATION_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-                    )
-                } else {
-                    startForeground(NOTIFICATION_ID, notification)
-                }
-                true
-            } catch (e2: Exception) {
-                Log.e(TAG, "startForeground fallback failed", e2)
-                false
+                startForeground(NOTIFICATION_ID, notification, types)
+                DiagnosticLog.log("SERVICE", "Session au premier plan (types=$types)")
+                return true
+            } catch (e: Exception) {
+                DiagnosticLog.error("SERVICE", "Premier plan refusé (types=$types)", e)
             }
         }
+        return false
     }
 
     private fun foregroundServiceTypes(demoMode: Boolean): Int {
@@ -517,7 +527,7 @@ class TelemetryService : Service() {
             }
         }
         if (!useSimulation && hasLocationPermission()) {
-            gpsPollJob = scope.launch { pollGpsForTrackManager() }
+            gpsPollJob = scope.launch { followGps() }
         }
     }
 
@@ -540,51 +550,55 @@ class TelemetryService : Service() {
         checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
 
-    /**
-     * Une requête GPS toutes les 1,5 s (pas toutes les 200 ms) pour éviter que la puce
-     * s’allume/s’éteigne en permanence. En mode démo, le GPS réel n’est pas utilisé.
-     */
-    private suspend fun pollGpsForTrackManager() {
-        while (scope.coroutineContext.isActive && !useSimulation) {
-            if (!hasLocationPermission()) {
-                delay(GPS_POLL_INTERVAL_MS)
-                continue
-            }
-            try {
-                val token = CancellationTokenSource()
-                val location = fusedLocationClient.getCurrentLocation(
-                    Priority.PRIORITY_BALANCED_POWER_ACCURACY,
-                    token.token
-                ).awaitOrNull()
-                location?.let {
-                    lastLatitude = it.latitude
-                    lastLongitude = it.longitude
-                    trackManager.onGpsUpdate(it.latitude, it.longitude)
-                    if (_recordingFlow.value) {
-                        jsonlLogger.append(
-                            LogSchema.gnss(
-                                GnssFix(
-                                    epochMs = System.currentTimeMillis(),
-                                    elapsedMs = SystemClock.elapsedRealtime() - sessionStartElapsedMs,
-                                    latitude = it.latitude,
-                                    longitude = it.longitude,
-                                    altitudeMslM = it.altitude.toFloat(),
-                                    speedKmh = it.speed * 3.6f,
-                                    headingDeg = it.bearing,
-                                    accuracyM = if (it.hasAccuracy()) it.accuracy else 0f,
-                                    satellites = 0,
-                                    fixOk = true,
-                                    source = GnssSourceKind.PHONE_GPS
-                                )
-                            )
-                        )
+    /** GPS continu en haute précision : le chrono dépend de chaque passage de ligne. */
+    private suspend fun followGps() {
+        var first = true
+        val callback = object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                result.locations.forEach { location ->
+                    if (first) {
+                        first = false
+                        DiagnosticLog.log("GPS", "Première position, précision ${location.accuracy.toInt()} m")
                     }
+                    onPhoneLocation(location)
                 }
-            } catch (_: SecurityException) {
-                break
             }
-            delay(GPS_POLL_INTERVAL_MS)
         }
+        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, GPS_INTERVAL_MS)
+            .setMinUpdateIntervalMillis(GPS_INTERVAL_MS)
+            .build()
+        try {
+            fusedLocationClient.requestLocationUpdates(request, callback, mainLooper)
+            awaitCancellation()
+        } catch (_: SecurityException) {
+            DiagnosticLog.log("GPS", "Autorisation de position manquante")
+        } finally {
+            fusedLocationClient.removeLocationUpdates(callback)
+        }
+    }
+
+    private fun onPhoneLocation(location: Location) {
+        lastLatitude = location.latitude
+        lastLongitude = location.longitude
+        // Instant réel de la mesure, et non celui de sa réception.
+        val ageMs = (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000L
+        val epochMs = System.currentTimeMillis() - ageMs.coerceAtLeast(0L)
+        trackManager.onGpsUpdate(location.latitude, location.longitude, epochMs)
+        if (!_recordingFlow.value) return
+        val fix = GnssFix(
+            epochMs = epochMs,
+            elapsedMs = SystemClock.elapsedRealtime() - sessionStartElapsedMs,
+            latitude = location.latitude,
+            longitude = location.longitude,
+            altitudeMslM = location.altitude.toFloat(),
+            speedKmh = location.speed * 3.6f,
+            headingDeg = location.bearing,
+            accuracyM = if (location.hasAccuracy()) location.accuracy else 0f,
+            satellites = 0,
+            fixOk = true,
+            source = GnssSourceKind.PHONE_GPS
+        )
+        scope.launch { jsonlLogger.append(LogSchema.gnss(fix)) }
     }
 
     private suspend fun prepareObdSession() {
@@ -819,12 +833,6 @@ class TelemetryService : Service() {
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setOngoing(true)
             .build()
-
-    private suspend fun <T> com.google.android.gms.tasks.Task<T>.awaitOrNull(): T? =
-        suspendCancellableCoroutine { cont ->
-            addOnSuccessListener { cont.resume(it) }
-            addOnFailureListener { cont.resume(null) }
-        }
 }
 
 private fun simulatedSample(): TelemetryData = TelemetryData(

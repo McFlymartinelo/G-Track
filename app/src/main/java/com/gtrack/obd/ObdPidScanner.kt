@@ -126,6 +126,7 @@ object ObdPidScanner {
         var ok = 0
         for ((header, list) in byHeader) {
             connector.sendCommand("ATSH$header")
+            ObdAlpinePidCatalog.responseAddress(header)?.let { connector.sendCommand("ATCRA$it") }
             ObdDebugLog.logInfo("── Header $header (${list.size} PID) ──")
             for (q in list) {
                 val mp = q.modeAndPid!!.uppercase()
@@ -142,6 +143,8 @@ object ObdPidScanner {
             }
         }
         connector.sendCommand("ATSH${ObdAlpinePidCatalog.DEFAULT_HEADER}")
+        ObdAlpinePidCatalog.responseAddress(ObdAlpinePidCatalog.DEFAULT_HEADER)
+            ?.let { connector.sendCommand("ATCRA$it") }
         ObdDebugLog.logInfo("════ Scan mode 22 terminé ($ok/${mode22.size} répondent) ════")
         return results
     }

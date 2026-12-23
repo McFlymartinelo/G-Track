@@ -2,13 +2,14 @@ package com.gtrack.auto
 
 import android.content.Intent
 import androidx.car.app.Session
+import com.gtrack.diagnostic.DiagnosticLog
 
-/**
- * Point d'entrée Car App : on utilise directement le tableau de bord des mockups
- * (2 pages × 6 widgets) au lieu de l'ancienne grille skeuomorphique.
- */
+/** Point d'entrée Car App : les 3 pages de jauges du mockup. */
 class TrackCarSession : Session() {
 
-    override fun onCreateScreen(intent: Intent): GtrackCarDashScreen =
-        GtrackCarDashScreen(carContext)
+    override fun onCreateScreen(intent: Intent): GtrackCarDashScreen {
+        DiagnosticLog.fact("Hôte", carContext.hostInfo?.packageName ?: "inconnu")
+        DiagnosticLog.fact("Niveau Car API", carContext.carAppApiLevel.toString())
+        return GtrackCarDashScreen(carContext)
+    }
 }

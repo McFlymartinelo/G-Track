@@ -1,5 +1,6 @@
 package com.gtrack.obd
 
+import com.gtrack.diagnostic.DiagnosticLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,12 +21,15 @@ object ObdDebugLog {
         _lines.value = emptyList()
     }
 
+    @Volatile private var lastCommand = ""
+
     fun logTx(command: String) {
+        lastCommand = command
         append("TX", command.replace("\r", "\\r").trim())
     }
 
     fun logRx(response: String?) {
-        val text = response?.replace("\r", "\\r")?.replace("\n", " ")?.trim()
+        val text = DiagnosticLog.maskPrivate(lastCommand, response)?.replace("\r", "\\r")?.replace("\n", " ")?.trim()
         append("RX", text ?: "(aucune réponse)")
     }
 
@@ -34,6 +38,7 @@ object ObdDebugLog {
     }
 
     private fun append(prefix: String, text: String) {
+        DiagnosticLog.log(prefix, text.take(300))
         val line = "${timeFmt.format(Date())} $prefix  ${text.take(160)}"
         _lines.update { current -> (listOf(line) + current).take(MAX_LINES) }
     }

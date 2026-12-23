@@ -44,6 +44,8 @@ class JsonlSessionLogger(private val context: Context) {
             newLine()
             flush()
         }
+        // Visible tout de suite : une coupure en roulant ne doit pas laisser un fichier caché.
+        finalize(uri)
         uri
     }
 

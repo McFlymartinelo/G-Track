@@ -136,6 +136,16 @@ object ObdAlpinePidCatalog {
         return if (h.isBlank() || h == "ALL") DEFAULT_HEADER else h
     }
 
+    /** Adresse de réponse : +8 pour les calculateurs normalisés, +0x20 pour ceux de Renault. */
+    fun responseAddress(header: String): String? {
+        val request = header.toIntOrNull(16) ?: return null
+        return when (request) {
+            in 0x7E0..0x7E7 -> "%03X".format(request + 0x8)
+            in 0x700..0x7DE -> "%03X".format(request + 0x20)
+            else -> null
+        }
+    }
+
     private val metaByKey: Map<String, QueryMeta> = mapOf(
         // Capteurs dynamiques — chaque cycle
         "221102|SPEED" to QueryMeta(ObdPollTier.FAST, "speed"),

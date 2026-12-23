@@ -17,6 +17,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -32,6 +34,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gtrack.obd.MetricStatus
 import com.gtrack.telemetry.TelemetryData
 import com.gtrack.telemetry.TelemetryService
 import com.gtrack.track.TrackState
@@ -41,7 +44,14 @@ import com.gtrack.ui.automotive.rememberTrackState
 import com.gtrack.widgets.WidgetType
 import kotlinx.coroutines.launch
 
-private val AA_PAGES = listOf(
+/** Mesures à cadran, présentées autrement sur l'écran de la voiture. */
+private val CAR_DIALS = setOf(
+    WidgetType.OIL_PRESSURE, WidgetType.TURBO_PRESSURE, WidgetType.INTAKE_PRESSURE,
+    WidgetType.ATMO_PRESSURE, WidgetType.ENGINE_LOAD, WidgetType.TORQUE, WidgetType.FUEL_LEVEL,
+    WidgetType.BATT_VOLT, WidgetType.BATT_CURRENT, WidgetType.BATT_SOC, WidgetType.STEERING
+)
+
+internal val AA_PAGES = listOf(
     "Pilotage",
     "Températures & pneus",
     "Circuit & chrono"
@@ -65,6 +75,7 @@ fun AaDashboardScreen(
     var circuit by remember {
         mutableStateOf(findSavedCircuit(groups, settings) ?: defaultCircuit(groups))
     }
+    val availability = rememberMetricAvailability()
     val pager = rememberPagerState(pageCount = { AA_PAGES.size })
     val scope = rememberCoroutineScope()
     val page = pager.currentPage
@@ -106,8 +117,12 @@ fun AaDashboardScreen(
             beyondViewportPageCount = 1
         ) { index ->
             when (index) {
-                0 -> AaPilotagePage(telemetry, settings)
-                1 -> AaTemperaturePage(telemetry, settings)
+                0 -> CompositionLocalProvider(LocalMetricAvailability provides availability) {
+                    AaPilotagePage(telemetry, settings)
+                }
+                1 -> CompositionLocalProvider(LocalMetricAvailability provides availability) {
+                    AaTemperaturePage(telemetry, settings)
+                }
                 else -> AaChronoPage(
                     telemetry = telemetry,
                     track = track,
@@ -122,7 +137,7 @@ fun AaDashboardScreen(
     }
 }
 
-private fun findSavedCircuit(groups: List<GtCircuitGroup>, settings: GtSettingsState): GtCircuit? {
+internal fun findSavedCircuit(groups: List<GtCircuitGroup>, settings: GtSettingsState): GtCircuit? {
     val id = settings.circuitId ?: return null
     val layoutId = settings.layoutId
     return groups.flatMap { it.circuits }.firstOrNull {
@@ -131,7 +146,7 @@ private fun findSavedCircuit(groups: List<GtCircuitGroup>, settings: GtSettingsS
 }
 
 @Composable
-private fun AaPilotagePage(data: TelemetryData, settings: GtSettingsState) {
+internal fun AaPilotagePage(data: TelemetryData, settings: GtSettingsState) {
     AaConfiguredPage(
         widgets = settings.page1,
         data = data,
@@ -141,7 +156,7 @@ private fun AaPilotagePage(data: TelemetryData, settings: GtSettingsState) {
 }
 
 @Composable
-private fun AaTemperaturePage(data: TelemetryData, settings: GtSettingsState) {
+internal fun AaTemperaturePage(data: TelemetryData, settings: GtSettingsState) {
     AaConfiguredPage(
         widgets = settings.page2,
         data = data,
@@ -212,6 +227,44 @@ private fun AaConfiguredTile(
     wide: Boolean,
     modifier: Modifier
 ) {
+    val status = LocalMetricAvailability.current.statusOf(type)
+    if (status == MetricStatus.NEVER || status == MetricStatus.UNSUPPORTED) {
+        GtMissingTile(typeLabel(type), status == MetricStatus.UNSUPPORTED, modifier)
+        return
+    }
+    AaMeasuredTile(
+        type, data, settings, wide,
+        // Valeur ancienne : grisée, pour ne pas la prendre pour une mesure actuelle.
+        if (status == MetricStatus.STALE) modifier.alpha(0.4f) else modifier
+    )
+}
+
+@Composable
+private fun AaMeasuredTile(
+    type: WidgetType,
+    data: TelemetryData,
+    settings: GtSettingsState,
+    wide: Boolean,
+    modifier: Modifier
+) {
+    if (LocalCarScreen.current) {
+        val dial = type == WidgetType.SPEED || GtWidgets.isTemperature(type) || type in CAR_DIALS
+        if (dial) {
+            CarDialTile(
+                label = typeLabel(type),
+                value = GtWidgets.valueText(type, data),
+                unit = GtWidgets.unitText(type),
+                fraction = type.fraction(data),
+                modifier = modifier,
+                mode = temperatureMode(type, type.value(data), settings)
+            )
+            return
+        }
+        if (wide && GtWidgets.isTireWidget(type)) {
+            CarTiresTile(data, settings, modifier)
+            return
+        }
+    }
     when (type) {
         WidgetType.SPEED -> SpeedTile(data, modifier)
         WidgetType.RPM -> RpmTile(data, modifier)
@@ -607,7 +660,7 @@ private fun AaChronoPage(
                 )
                 GtCircuitInfo(circuit, Modifier.padding(top = 8.dp))
             }
-            GtSourceChips()
+            GtSourceChips(raceBox = false)
         }
 
         Column(
@@ -632,10 +685,12 @@ private fun AaChronoPage(
             ) {
                 GtLabel("Tour %02d / %d".format(track.lapCount, track.targetLapCount))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    GtDot(GtColors.Green)
+                    val running = track.lapCount > 0
+                    val lapColor = if (running) GtColors.Green else GtColors.Muted
+                    GtDot(lapColor)
                     Text(
-                        " tour lancé",
-                        color = GtColors.Green,
+                        if (running) " tour lancé" else " attend la ligne",
+                        color = lapColor,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )

@@ -18,7 +18,7 @@ import com.gtrack.widgets.WidgetType
 class GtPreferences(context: Context) {
 
     private val prefs = context.applicationContext
-        .getSharedPreferences("gtrack_ui_v2", Context.MODE_PRIVATE)
+        .getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     var oilTempAlertC: Int
         get() = prefs.getInt(KEY_OIL, 115)
@@ -64,18 +64,19 @@ class GtPreferences(context: Context) {
         get() = prefs.getString(KEY_PAGE2, null)
         set(value) = prefs.edit().putString(KEY_PAGE2, value).apply()
 
-    private companion object {
-        const val KEY_OIL = "oil_temp_alert"
-        const val KEY_WATER = "water_temp_alert"
-        const val KEY_TIRE_MIN = "tire_min_bar"
-        const val KEY_TIRE_MAX = "tire_max_bar"
-        const val KEY_TIRE_TEMP = "tire_temp_warn"
-        const val KEY_GEARBOX = "gearbox_temp_alert"
-        const val KEY_CIRCUIT = "circuit_id"
-        const val KEY_LAYOUT = "layout_id"
-        const val KEY_VEHICLE = "vehicle_name"
-        const val KEY_PAGE1 = "page1_widgets"
-        const val KEY_PAGE2 = "page2_widgets"
+    companion object {
+        const val FILE = "gtrack_ui_v2"
+        private const val KEY_OIL = "oil_temp_alert"
+        private const val KEY_WATER = "water_temp_alert"
+        private const val KEY_TIRE_MIN = "tire_min_bar"
+        private const val KEY_TIRE_MAX = "tire_max_bar"
+        private const val KEY_TIRE_TEMP = "tire_temp_warn"
+        private const val KEY_GEARBOX = "gearbox_temp_alert"
+        private const val KEY_CIRCUIT = "circuit_id"
+        private const val KEY_LAYOUT = "layout_id"
+        private const val KEY_VEHICLE = "vehicle_name"
+        private const val KEY_PAGE1 = "page1_widgets"
+        private const val KEY_PAGE2 = "page2_widgets"
     }
 }
 

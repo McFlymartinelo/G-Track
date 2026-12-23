@@ -45,6 +45,8 @@ class CsvSessionLogger(private val context: Context) {
             newLine()
             flush()
         }
+        // Visible tout de suite : une coupure en roulant ne doit pas laisser un fichier caché.
+        publish(uri)
         uri
     }
 
@@ -71,16 +73,15 @@ class CsvSessionLogger(private val context: Context) {
         } catch (_: Exception) {
         }
         writer = null
-        sessionUri?.let { uri ->
-            try {
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.IS_PENDING, 0)
-                }
-                context.contentResolver.update(uri, values, null, null)
-            } catch (_: Exception) {
-            }
-        }
         sessionUri = null
+    }
+
+    private fun publish(uri: Uri) {
+        try {
+            val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            context.contentResolver.update(uri, values, null, null)
+        } catch (_: Exception) {
+        }
     }
 
     fun currentSessionUri(): Uri? = sessionUri

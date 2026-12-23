@@ -2,8 +2,8 @@ package com.gtrack.auto
 
 import android.content.Context
 import androidx.car.app.model.Action
-import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarColor
+import androidx.car.app.model.CarIcon
 import androidx.car.app.model.CarText
 import androidx.car.app.model.Header
 import androidx.car.app.model.Pane
@@ -11,6 +11,8 @@ import androidx.car.app.model.PaneTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.car.app.model.OnClickListener
+import androidx.core.graphics.drawable.IconCompat
+import com.gtrack.R
 import com.gtrack.obd.MetricStatus
 import com.gtrack.obd.ObdPollSnapshot
 import com.gtrack.telemetry.TelemetryData
@@ -55,9 +57,8 @@ class GtrackDashboardTemplate(private val context: Context) {
         page: DashPage,
         data: TelemetryData,
         poll: ObdPollSnapshot?,
-        onPrev: OnClickListener,
         onNext: OnClickListener,
-        syncAction: OnClickListener? = null,
+        onGauges: OnClickListener,
         track: TrackState = TrackState()
     ): Template {
         val rows = when (page) {
@@ -104,20 +105,17 @@ class GtrackDashboardTemplate(private val context: Context) {
         }
 
         val pane = Pane.Builder().apply { rows.forEach { addRow(it) } }.build()
-        val strip = ActionStrip.Builder()
-            .addAction(action("Précédent", onPrev))
-            .addAction(action("Suivant", onNext))
-            .apply { syncAction?.let { addAction(action("Top Synchro", it)) } }
-            .build()
         val index = page.ordinal + 1
         return PaneTemplate.Builder(pane)
             .setHeader(
                 Header.Builder()
                     .setTitle("G-TRACK · ${page.title} ($index/${DashPage.PAGES.size})")
-                    .setStartHeaderAction(Action.Builder(Action.BACK).setOnClickListener(onPrev).build())
+                    .setStartHeaderAction(Action.APP_ICON)
+                    // Avec un Header, Android Auto ignore l'ActionStrip : les boutons vont ici.
+                    .addEndHeaderAction(iconAction(R.drawable.ic_car_speed, onGauges))
+                    .addEndHeaderAction(iconAction(R.drawable.ic_car_next, onNext))
                     .build()
             )
-            .setActionStrip(strip)
             .build()
     }
 
@@ -187,8 +185,10 @@ class GtrackDashboardTemplate(private val context: Context) {
             .build()
     }
 
-    private fun action(title: String, listener: OnClickListener): Action =
-        Action.Builder().setTitle(title).setOnClickListener(listener).build()
+    private fun iconAction(id: Int, listener: OnClickListener): Action = Action.Builder()
+        .setIcon(CarIcon.Builder(IconCompat.createWithResource(context, id)).build())
+        .setOnClickListener(listener)
+        .build()
 
     /**
      * Car App 1.7 n'expose plus `CarText.Builder.addSpan` : on encode l'alerte

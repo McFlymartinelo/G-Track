@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
                     background = GtColors.Bg,
                     surface = GtColors.Panel,
                     primary = GtColors.Red,
+                    onPrimary = GtColors.White,
                     secondary = GtColors.Cyan
                 )
             ) {

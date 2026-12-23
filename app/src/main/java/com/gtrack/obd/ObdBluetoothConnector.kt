@@ -87,6 +87,7 @@ class ObdBluetoothConnector(
                 disconnect()
                 _connectionState.value = ObdConnectionState.ERROR
             } catch (_: SecurityException) {
+                ObdDebugLog.logInfo("Autorisation Bluetooth manquante")
                 _connectionState.value = ObdConnectionState.ERROR
             }
         }
@@ -132,6 +133,23 @@ class ObdBluetoothConnector(
             val timeout = if (cmd == "ATZ") 6_000L else 3_000L
             val response = readUntilPrompt(input, timeout)
             ObdDebugLog.logRx(response.ifBlank { "(vide)" })
+        }
+        probeVehicle(out, input)
+    }
+
+    /** L'ELM327 cherche le protocole à la première requête ; l'interrompre annule la recherche. */
+    private fun probeVehicle(out: OutputStream, input: InputStream) {
+        for (attempt in 1..ELM_PROBE_ATTEMPTS) {
+            if (socket == null) return
+            val line = elmCommandLine(ELM_PROTOCOL_PROBE)
+            ObdDebugLog.logTx(line)
+            out.write(line.toByteArray(Charsets.US_ASCII))
+            out.flush()
+            val response = readUntilPrompt(input, 10_000L)
+            ObdDebugLog.logRx(response.ifBlank { "(vide)" })
+            if (isVehicleAnswer(response)) return
+            ObdDebugLog.logInfo("La voiture ne répond pas ($attempt/$ELM_PROBE_ATTEMPTS) — contact mis ?")
+            Thread.sleep(ELM_PROBE_PAUSE_MS)
         }
     }
 

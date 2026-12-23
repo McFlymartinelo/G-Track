@@ -22,16 +22,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gtrack.diagnostic.DiagnosticReport
 import com.gtrack.obd.ObdConnectionState
+import kotlinx.coroutines.launch
 import com.gtrack.widgets.WidgetType
 
 @Composable
@@ -46,6 +50,8 @@ fun GtConfigScreen(
     onToggleRecording: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var picker by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
     Box(modifier.fillMaxSize()) {
@@ -118,8 +124,8 @@ fun GtConfigScreen(
             GtCard(title = "Appareils") {
                 DeviceRow(
                     name = "RaceBox Mini S",
-                    status = if (demoActive) "● connecté" else "○ en attente",
-                    color = if (demoActive) GtColors.Green else GtColors.Muted
+                    status = "○ pas encore prise en charge",
+                    color = GtColors.Muted
                 )
                 DeviceRow(
                     name = "ELM327 · BLE",
@@ -161,6 +167,12 @@ fun GtConfigScreen(
             GtOutlineButton(
                 label = "CONFIGURER L'ADAPTATEUR OBD",
                 onClick = onOpenObd,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            GtOutlineButton(
+                label = "ENVOYER LE DIAGNOSTIC",
+                onClick = { scope.launch { DiagnosticReport.share(context) } },
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(18.dp))
